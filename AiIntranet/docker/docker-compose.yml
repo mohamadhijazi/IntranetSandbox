@@ -1,0 +1,206 @@
+name: ai-intranet
+
+services:
+  reverse-proxy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      public_edge:
+        ipv4_address: 172.29.240.2
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: http://+:8080
+      Worker__Mode: ${WORKER_MODE:-InProcess}
+      Database__Provider: ${DATABASE_PROVIDER:-Sqlite}
+      Database__DataDirectory: /var/lib/intranet
+      Database__CoreConnectionString: ${DATABASE_CORE_CONNECTION_STRING:-}
+      Aam__BootstrapHosts__0: ${SITE_ADDRESS:-localhost}
+      SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY:-}
+      TEMPLATE_SIGNING_KEY: ${TEMPLATE_SIGNING_KEY:-}
+      ForwardedHeaders__KnownProxies__0: 172.29.240.2
+    volumes:
+      - sqlite_data:/var/lib/intranet
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - public_edge
+      - private_backend
+
+  postgres:
+    image: postgres:16.4
+    profiles: [postgres]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: intranet
+      POSTGRES_USER: ${POSTGRES_USER:-intranet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-replace-with-a-local-only-password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [private_backend]
+
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: [mssql]
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Replace_Me_Local_Only_9!}
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [private_backend]
+
+  mysql:
+    image: mysql:8.4
+    profiles: [mysql]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-intranet}
+      MYSQL_USER: ${MYSQL_USER:-intranet}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-replace-with-a-local-only-password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-replace-with-a-local-only-password}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [private_backend]
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.worker
+    profiles: [scaleout]
+    restart: unless-stopped
+    environment:
+      Worker__Mode: Dedicated
+      Database__Provider: ${DATABASE_PROVIDER:-Sqlite}
+      Database__DataDirectory: /var/lib/intranet
+      Database__CoreConnectionString: ${DATABASE_CORE_CONNECTION_STRING:-}
+      SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY:-}
+    volumes:
+      - sqlite_data:/var/lib/intranet
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [private_backend]
+
+  sandbox:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sandbox
+    profiles: [sandbox]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    networks: [sandbox_isolated]
+
+  opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    profiles: [search]
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+    networks: [private_backend]
+
+  clamav:
+    image: clamav/clamav:1.4
+    profiles: [av]
+    restart: unless-stopped
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 2 --no-summary"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks: [private_backend]
+
+  vault:
+    image: hashicorp/vault:1.17.6
+    profiles: [vault]
+    restart: unless-stopped
+    cap_add: [IPC_LOCK]
+    command: ["server", "-dev"]
+    healthcheck:
+      test: ["CMD-SHELL", "vault status -address=http://127.0.0.1:8200"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [private_backend]
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  mssql_data:
+  mysql_data:
+  opensearch_data:
+  clamav_data:
+  sqlite_data:
+
+networks:
+  public_edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.29.240.0/24
+  private_backend:
+    driver: bridge
+    internal: true
+  sandbox_isolated:
+    driver: bridge
+    internal: true

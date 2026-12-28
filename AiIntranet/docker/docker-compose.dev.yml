@@ -1,0 +1,39 @@
+services:
+  reverse-proxy:
+    image: traefik:v3.2
+    environment:
+      SITE_ADDRESS: ":80"
+    ports:
+      - "127.0.0.1:${DEV_HTTP_PORT:-8080}:80"
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Smtp__Host: mailpit
+      Smtp__Port: 1025
+      Smtp__Security: None
+      Smtp__AllowInsecureForDevelopment: "true"
+    ports:
+      - "127.0.0.1:${DEV_WEB_PORT:-8081}:8080"
+    volumes:
+      - intranet-data:/var/lib/intranet
+    networks:
+      - private_backend
+
+  mailpit:
+    image: axllent/mailpit:v1.20.3
+    profiles: [mailpit]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    networks: [private_backend]
+
+networks:
+  private_backend:
+
+volumes:
+  intranet-data:

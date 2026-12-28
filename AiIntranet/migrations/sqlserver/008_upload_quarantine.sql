@@ -1,0 +1,1 @@
+IF OBJECT_ID(N'UploadQuarantineChunks', N'U') IS NULL CREATE TABLE [UploadQuarantineChunks] ([UploadId] UNIQUEIDENTIFIER NOT NULL, [ChunkIndex] INT NOT NULL, [Data] VARBINARY(MAX) NOT NULL, CONSTRAINT PK_UploadQuarantineChunks PRIMARY KEY ([UploadId], [ChunkIndex]));

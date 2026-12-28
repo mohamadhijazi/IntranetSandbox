@@ -1,0 +1,4 @@
+IF OBJECT_ID(N'AiQuotas', N'U') IS NULL CREATE TABLE [AiQuotas] ([Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, [UserId] UNIQUEIDENTIFIER NOT NULL, [PayloadJson] NVARCHAR(MAX) NOT NULL, [CreatedUtc] DATETIMEOFFSET NOT NULL);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AiQuotas_UserId') CREATE INDEX [IX_AiQuotas_UserId] ON [AiQuotas]([UserId]);
+IF OBJECT_ID(N'AiUsageRecords', N'U') IS NULL CREATE TABLE [AiUsageRecords] ([Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, [UserId] UNIQUEIDENTIFIER NOT NULL, [CreatedUtc] DATETIMEOFFSET NOT NULL, [PayloadJson] NVARCHAR(MAX) NOT NULL);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AiUsageRecords_UserId_CreatedUtc') CREATE INDEX [IX_AiUsageRecords_UserId_CreatedUtc] ON [AiUsageRecords]([UserId], [CreatedUtc]);

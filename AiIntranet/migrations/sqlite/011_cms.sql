@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS CmsPages (Id TEXT NOT NULL PRIMARY KEY, ScopeId TEXT NOT NULL, Slug VARCHAR(64) NOT NULL, Revision INT NOT NULL, PayloadJson TEXT NOT NULL, UNIQUE (ScopeId, Slug));
+INSERT INTO SecurableObjects (Id, ObjectType, ParentId, SiteId, HasUniquePermissions) SELECT t.Id, 0, NULL, t.Id, 1 FROM Sites t WHERE NOT EXISTS (SELECT 1 FROM SecurableObjects s WHERE s.Id = t.Id);
+INSERT INTO SecurableObjects (Id, ObjectType, ParentId, SiteId, HasUniquePermissions) SELECT t.Id, 2, t.SiteId, t.SiteId, 0 FROM Lists t WHERE NOT EXISTS (SELECT 1 FROM SecurableObjects s WHERE s.Id = t.Id);
+INSERT INTO SecurableObjects (Id, ObjectType, ParentId, SiteId, HasUniquePermissions) SELECT t.Id, 3, t.SiteId, t.SiteId, 0 FROM Libraries t WHERE NOT EXISTS (SELECT 1 FROM SecurableObjects s WHERE s.Id = t.Id);
+INSERT INTO SecurableObjects (Id, ObjectType, ParentId, SiteId, HasUniquePermissions) SELECT t.Id, 4, t.ListId, p.SiteId, 0 FROM ListItems t JOIN Lists p ON p.Id = t.ListId WHERE NOT EXISTS (SELECT 1 FROM SecurableObjects s WHERE s.Id = t.Id);
+INSERT INTO SecurableObjects (Id, ObjectType, ParentId, SiteId, HasUniquePermissions) SELECT t.Id, 5, t.LibraryId, p.SiteId, 0 FROM LibraryItems t JOIN Libraries p ON p.Id = t.LibraryId WHERE NOT EXISTS (SELECT 1 FROM SecurableObjects s WHERE s.Id = t.Id);

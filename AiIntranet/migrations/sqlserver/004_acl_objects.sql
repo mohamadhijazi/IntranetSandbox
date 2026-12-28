@@ -1,0 +1,2 @@
+IF OBJECT_ID(N'SecurableObjects', N'U') IS NULL CREATE TABLE [SecurableObjects] ([Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, [ObjectType] INT NOT NULL, [ParentId] UNIQUEIDENTIFIER NULL, [SiteId] UNIQUEIDENTIFIER NOT NULL, [HasUniquePermissions] BIT NOT NULL);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SecurableObjects_ParentId') CREATE INDEX [IX_SecurableObjects_ParentId] ON [SecurableObjects]([ParentId]);

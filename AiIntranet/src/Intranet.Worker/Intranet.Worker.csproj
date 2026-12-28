@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Cronos" Version="0.13.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Intranet.Application\Intranet.Application.csproj" />
+    <ProjectReference Include="..\Intranet.Contracts\Intranet.Contracts.csproj" />
+    <ProjectReference Include="..\Intranet.Providers\Intranet.Providers.csproj" />
+    <ProjectReference Include="..\Intranet.Infrastructure\Intranet.Infrastructure.csproj" />
+    <ProjectReference Include="..\Intranet.Security\Intranet.Security.csproj" />
+  </ItemGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>

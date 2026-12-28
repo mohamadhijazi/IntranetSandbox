@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Intranet.Application\Intranet.Application.csproj" />
+    <ProjectReference Include="..\Intranet.Contracts\Intranet.Contracts.csproj" />
+    <ProjectReference Include="..\Intranet.Security\Intranet.Security.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

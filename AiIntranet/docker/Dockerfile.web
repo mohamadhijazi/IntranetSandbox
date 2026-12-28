@@ -1,0 +1,38 @@
+
+FROM mcr.microsoft.com/dotnet/sdk:9.0-bookworm-slim AS build
+WORKDIR /workspace
+COPY . .
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -SL --output dotnet-install.sh https://dot.net/v1/dotnet-install.sh \
+    && chmod +x dotnet-install.sh \
+    && ./dotnet-install.sh --channel 10.0 --install-dir /usr/share/dotnet \
+    && rm dotnet-install.sh
+ENV PATH="/usr/share/dotnet:${PATH}"
+RUN dotnet restore src/Intranet.Web/Intranet.Web.csproj
+RUN dotnet publish src/Intranet.Web/Intranet.Web.csproj --configuration Release --no-restore --output /out
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim AS runtime
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 intranet \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin intranet \
+    && mkdir -p /var/lib/intranet \
+    && chown 10001:10001 /var/lib/intranet
+RUN curl -SL --output dotnet-install.sh https://dot.net/v1/dotnet-install.sh \
+    && chmod +x dotnet-install.sh \
+    && ./dotnet-install.sh --channel 10.0 --runtime dotnet --install-dir /usr/share/dotnet \
+    && ./dotnet-install.sh --channel 10.0 --runtime aspnetcore --install-dir /usr/share/dotnet \
+    && rm dotnet-install.sh
+ENV PATH="/usr/share/dotnet:${PATH}"
+WORKDIR /app
+COPY --from=build /out/ ./
+COPY --chown=10001:10001 src/Intranet.Web/wwwroot/ ./wwwroot/
+USER 10001:10001
+ENV ASPNETCORE_URLS=http://+:8080
+VOLUME ["/var/lib/intranet"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 CMD curl --fail --silent http://127.0.0.1:8080/health/live || exit 1
+ENTRYPOINT ["dotnet", "Intranet.Web.dll"]

@@ -1,0 +1,237 @@
+import { h, ref, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { state } from "./state.js";
+import { api, navigation } from "./api.js";
+import { button, link, row, grid, field, check, select, note, alert, form, save, split } from "./ui.js";
+import { columns, schema } from "./columns.js";
+import { Access } from "./access.js";
+import { Collection } from "./collection.js";
+import { mountAppSandbox, requestAppJob } from "./sandbox.js";
+import { Jobs } from "./jobs.js";
+
+const names = { sites:"Site", subsites:"Subsite", lists:"List", libraries:"Library", pages:"Page", apps:"Application" };
+const plural = { sites:"Sites", subsites:"Subsites", lists:"Lists", libraries:"Libraries", pages:"Pages", apps:"Applications" };
+const kinds = ["subsites","pages","lists","libraries","apps"];
+const slugify = title => title.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,63);
+const post = (url, body) => api(url, { method:"POST", body });
+const copy = async text => navigator.clipboard.writeText(text);
+
+function cards(items, kind) {
+  return h("div",{class:"tiles"}, items.map(item => link(item.path,[
+    h("span",{class:"tile-icon"},names[kind].slice(0,1)),
+    h("div", [h("strong",item.title), h("small",item.description || item.slug)]),
+    item.status === "Draft" ? h("span",{class:"draft"},"Draft") : h("span",{class:"arrow"},"→")
+  ],"tile card")));
+}
+
+export const Workspace = {
+  setup() {
+    const route = useRoute(), router = useRouter();
+    const parts = route.path.split("/").filter(Boolean);
+    let end = 2;
+    while (parts[end] === "subsites" && parts[end+1]) end += 2;
+    const kind = parts[end], home = !parts.length;
+    const root = "/api/v1/" + parts.slice(0,end).join("/");
+    const tree = ref(), record = ref(), databases = ref([]), types = ref(), providers = ref([]);
+    const busy = ref(false), message = ref(""), error = ref(""), panel = ref(""), model = ref({});
+    const frame = ref(), preview = ref(false), ready = ref(false);
+    let teardown;
+    const entry = () => kind && tree.value?.[kind]?.find(item => item.slug === parts[end+1] || item.id === parts[end+1]);
+    const address = () => entry()?.apiUrl || tree.value?.apiUrl || root;
+    const can = action => (tree.value?.permissions || []).includes(action);
+    async function run(task) {
+      if (busy.value) return;
+      error.value = message.value = "";
+      busy.value = true;
+      try { await task(); } catch (e) { error.value = e.message; }
+      finally { busy.value = false; }
+    }
+    async function load() {
+      if (home) {
+        state.currentSite = null;
+        state.navigation = await navigation();
+        ready.value = true;
+        return;
+      }
+      tree.value = await api(root + "/tree?preview=true");
+      state.currentSite = tree.value;
+      if (!kind) providers.value = await api(root + "/ai/providers").catch(() => []);
+      if (kind && !entry()) throw new Error("This content is unavailable or you do not have access.");
+      if (kind === "pages") {
+        preview.value = can("ViewDraftPreview") || entry().status === "Draft";
+        try { record.value = await api(address() + "?preview=" + preview.value); }
+        catch(e) {
+          if (e.status !== 403 || !preview.value) throw e;
+          preview.value = false;
+          record.value = await api(address());
+        }
+      }
+      if (kind === "apps") record.value = {name:entry().title};
+      ready.value = true;
+      if (kind === "apps") {
+        await nextTick();
+        teardown?.();
+        if (frame.value) teardown = mountAppSandbox(frame.value,address() + "/frame", async (action,args) => {
+          if (action.startsWith("jobs.")) return requestAppJob(api,entry(),action,args);
+          const group = action.startsWith("lists.") ? "lists" : action.startsWith("libraries.") ? "libraries" : null;
+          const resource = group && tree.value[group]?.find(r => r.slug === args[0] || r.id === args[0]);
+          if (!resource) throw new Error("Access denied");
+          if (action === "lists.read" || action === "libraries.read") return api(resource.apiUrl + "/items");
+          if (action === "lists.create") return api(resource.apiUrl + "/items", {method:"POST",body:{fieldValues:args[1],localeValuesJson:"{}",changeNote:"Created by custom app"}});
+          if (action === "lists.update") return api(resource.apiUrl + "/items/" + encodeURIComponent(args[1]), {method:"PUT",body:{fieldValues:args[2],localeValuesJson:"{}",changeNote:"Updated by custom app"}});
+          if (action === "lists.publish") return api(resource.apiUrl + "/items/" + encodeURIComponent(args[1]) + "/publish", {method:"POST"});
+          if (action === "lists.delete") return api(resource.apiUrl + "/items/" + encodeURIComponent(args[1]), {method:"DELETE"});
+          throw new Error("Unsupported app action");
+        });
+      }
+    }
+    onMounted(() => run(load));
+    onBeforeUnmount(() => teardown?.());
+    function close(reload) {
+      panel.value = "";
+      error.value = "";
+      if (reload) run(load);
+    }
+    function open(type, editing = false) {
+      run(async () => {
+        if (type === "sites") databases.value = await api("/api/v1/admin/content-databases");
+        if (["lists","libraries"].includes(type)) types.value = await api(root + "/columns");
+        model.value = editing ? { editing, title:record.value.title, body:record.value.source ?? record.value.body,
+          translations:JSON.stringify(record.value.localizedBodies ?? {},null,2) } : {
+          title:"",slug:"",inheritPermissions:true,fields:[],contentDatabaseId:(databases.value.find(d => d.isDefault) || databases.value[0])?.id
+        };
+        panel.value = type;
+      });
+    }
+    function submit() {
+      run(async () => {
+        const m = model.value, type = panel.value;
+        const slug = m.slug || slugify(m.title);
+        let body = { title:m.title,slug };
+        if (type === "sites") {
+          const origins = split(m.origins);
+          for (const origin of origins) {
+            const parsed = new URL(origin);
+            if (!["http:","https:"].includes(parsed.protocol) || parsed.origin !== origin)
+              throw new Error("Enter each allowed origin without a path or trailing slash.");
+          }
+          body = { ...body, description:m.description,contentDatabaseId:m.contentDatabaseId,corsAllowedOriginsJson:JSON.stringify(origins) };
+        }
+        if (type === "subsites") body.inheritPermissions = m.inheritPermissions;
+        if (["lists","libraries"].includes(type)) body = { name:m.title,slug,fields:schema(m.fields) };
+        if (type === "pages") body = { ...body,body:m.body ?? "",localizedBodies:JSON.parse(m.translations || "{}") };
+        if (type === "apps") body = { name:m.title,html:m.html };
+        if (m.editing) {
+          await api(address() + "?version=" + record.value.version,{method:"PUT",body});
+          close();
+          await load();
+          return;
+        }
+        const result = await post(type === "sites" ? "/api/v1/sites" : root + "/" + type,body);
+        close();
+        if (type === "sites") state.navigation = await navigation();
+        await router.push(result.path || tree.value.path + "/apps/" + result.id);
+      });
+    }
+    function creator() {
+      const type = panel.value, m = model.value;
+      return form(submit,[
+        h("h2",m.editing ? "Edit page" : "New " + names[type].toLowerCase()),
+        grid(field(m,"title","Name",{required:true,maxlength:256,autofocus:true}),
+          type !== "apps" && !m.editing && field(m,"slug","URL key",{pattern:"[a-z0-9]+(?:-[a-z0-9]+)*",maxlength:63,placeholder:slugify(m.title) || "my-project"})),
+        type !== "apps" && !m.editing && h("code",{class:"copy"},(tree.value?.path || "") + "/" + type + "/" + (m.slug || slugify(m.title))),
+        type === "sites" && grid(select(m,"contentDatabaseId","Content database",databases.value.map(d => [d.id,d.name])),
+          field(m,"description","Description"),field(m,"origins","Allowed client origins",{placeholder:"https://app.example.org"})),
+        type === "subsites" && check(m,"inheritPermissions","Inherit parent permissions"),
+        ["lists","libraries"].includes(type) && columns(m.fields,types.value,tree.value),
+        type === "apps" && field(m,"html","Sandboxed HTML application",{rows:14,required:true}),
+        type === "pages" && field(m,"body","Page content",{rows:12}),
+        type === "pages" && h("details",[h("summary","Translations"),field(m,"translations","Page bodies by locale (JSON)",{rows:5,placeholder:'{"ar":"…"}'})]),
+        alert(error.value),row(save(["apps","pages"].includes(type) ? "Save draft" : "Create",busy.value),button("Cancel",() => close()))
+      ]);
+    }
+    function assistant() {
+      const m = model.value;
+      const provider = providers.value.find(p => p.id === m.provider);
+      const send = () => run(async () => {
+        const question = m.question.trim();
+        if (!question) return;
+        const messages = [...(m.messages || []),{role:"user",content:question}].slice(-19);
+        const response = await post(tree.value.apiUrl + "/ai/chat",{provider:m.provider,model:m.model,messages});
+        m.messages = [...messages,{role:"assistant",content:response.reply}];
+        m.question = "";
+      });
+      return form(send,[
+        h("h2","Site assistant"),note("Your messages and this site's published instructions are sent to the selected provider."),
+        grid(select(m,"provider","Provider",providers.value.map(p => [p.id,p.id]),() => { m.model = ""; m.messages = []; }),
+          select(m,"model","Model",(provider?.models || []).map(id => [id,id]))),
+        ...(m.messages || []).map(message => h("section",[
+          h("strong",message.role === "user" ? "You" : "Assistant"),
+          h("p",{class:"page-body"},message.content)
+        ])),
+        field(m,"question","Message",{required:true,rows:4,maxlength:16000}),
+        alert(error.value),row(button(busy.value ? "Sending…" : "Send",send,"primary",busy.value || !m.question?.trim() || !m.model),
+          button("Close",() => close(),"",busy.value))
+      ]);
+    }
+    function overview() {
+      const t = tree.value;
+      const allowed = { sites:state.navigation?.canCreateSite,subsites:can("ManageSite"),pages:can("Create"),
+        lists:can("ManageList"),libraries:can("ManageList"),apps:can("ManageSite") };
+      const sections = home ? ["sites"] : kinds;
+      return [
+        h("div",{class:"hero"},[
+          h("div",[h("small",{class:"eyebrow"},home ? "Workspace" : t.subsiteId ? "Subsite" : "Site"),
+            h("h1",home ? "My sites" : t.title),t?.description && h("p",t.description)]),
+          row(providers.value.length > 0 && button("Site assistant",() => open("assistant")),
+            !home && button("Scheduled jobs",() => panel.value = "jobs"),
+            !home && !t.subsiteId && can("ManageSite") && button("Settings",() => { model.value = {title:t.title,description:t.description || ""}; panel.value = "siteSettings"; }),
+            can("ManagePermissions") && button("Permissions",() => panel.value = "access"))
+        ]),
+        row(...sections.filter(k => allowed[k]).map(k => button("+ " + names[k],() => open(k),"primary",busy.value))),
+        ...sections.map(k => {
+          const items = home ? state.navigation.sites : t[k];
+          return items.length ? h("section",{class:"block"},[h("h2",[plural[k],h("small",String(items.length))]),cards(items,k)]) : null;
+        }),
+        !sections.some(k => (home ? state.navigation.sites : t[k]).length) &&
+          h("div",{class:"card empty"},home ? "No sites are available yet." : "There is no content here yet.")
+      ];
+    }
+    function documentView() {
+      const page = kind === "pages", v = record.value;
+      const draft = page ? !v.published : entry().status === "Draft";
+      const allowed = action => page ? v.permissions.includes(action) : can("ManageSite");
+      return [
+        h("div",{class:"hero"},[h("h1",v.title || v.name),h("span",{class:draft ? "draft" : "status"},draft ? "Draft" : "Published")]),
+        row(page && allowed("Edit") && button("Edit",() => open("pages",true)),
+          draft && allowed("ApprovePublish") && button("Publish",() => run(async () => {
+            await post(address() + "/publish" + (page ? "?version=" + v.version : ""),{});
+            await load();
+          }),"primary",busy.value),
+          page && allowed("ManagePermissions") && button("Permissions",() => panel.value = "access"),
+          !page && allowed("ManageSite") && h("a",{class:"button",href:address()+"/mockup"},"Export offline mockup")),
+        page ? h("article",{class:"page-body card"},v.body) : h("div",{class:"app-host",ref:frame})
+      ];
+    }
+    return () => h("section",{class:"workspace"},[
+      !home && h("nav",{class:"crumbs","aria-label":"Breadcrumb"},[link("/","Sites"),
+        ...(tree.value?.breadcrumbs || []).map(c => link(c.path,c.title)),kind && h("span",entry()?.title)]),
+      !panel.value && alert(error.value),
+      !ready.value && !error.value && note("Loading workspace…"),
+      ready.value && (panel.value === "access" ? h(Access,{tree:tree.value,url:address(),close}) :
+        panel.value === "jobs" ? h(Jobs,{tree:tree.value,providers:providers.value,close:() => close(false)}) :
+        panel.value === "siteSettings" ? form(() => run(async () => {
+          await api(tree.value.apiUrl,{method:"PUT",body:{title:model.value.title,description:model.value.description}});
+          panel.value = ""; await load();
+        }),[h("h2","Site settings"),field(model.value,"title","Name",{required:true,maxlength:256}),
+          field(model.value,"description","Description",{rows:3,maxlength:4000}),alert(error.value),
+          row(save("Save",busy.value),button("Cancel",() => close()))]) :
+        panel.value === "assistant" ? assistant() : panel.value ? creator() : !kind ? overview() :
+        ["lists","libraries"].includes(kind) ? h(Collection,{tree:tree.value,item:entry(),itemId:parts[end+3]}) : documentView()),
+      ready.value && !home && !panel.value && h("footer",{class:"api-link"},[
+        h("span","REST API"),h("code",address()),button("Copy URL",() => run(async () => {
+          await copy(location.origin + address()); message.value = "Copied";
+        }),"quiet"),message.value])
+    ]);
+  }
+};

@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.1.1" />
+    <PackageReference Include="Dapper" Version="2.1.100" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Intranet.Application\Intranet.Application.csproj" />
+    <ProjectReference Include="..\Intranet.Data\Intranet.Data.csproj" />
+    <ProjectReference Include="..\Intranet.Domain\Intranet.Domain.csproj" />
+    <ProjectReference Include="..\Intranet.Contracts\Intranet.Contracts.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

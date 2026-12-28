@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intranet Platform Requirements</title>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #5d6678;
+      --line: #dfe4ec;
+      --soft: #f5f7fb;
+      --brand: #3157d5;
+      --brand-soft: #edf1ff;
+      --success: #176b45;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #fff;
+      font-family: Arial, "Segoe UI", sans-serif;
+      line-height: 1.42;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 36px 64px;
+    }
+
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid var(--ink);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 30px;
+      line-height: 1.15;
+    }
+
+    h2 {
+      margin: 30px 0 12px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--line);
+      font-size: 20px;
+    }
+
+    h3 {
+      margin: 16px 0 8px;
+      font-size: 15px;
+    }
+
+    p { margin: 6px 0 12px; }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .meta {
+      min-width: 210px;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: right;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 18px 0 8px;
+    }
+
+    .summary div {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--soft);
+    }
+
+    .summary strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--brand);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 1px solid var(--line);
+      font-size: 14px;
+    }
+
+    th {
+      padding: 10px 12px;
+      color: #fff;
+      background: var(--ink);
+      border-right: 1px solid #39445a;
+      text-align: left;
+    }
+
+    th:last-child { border-right: 0; }
+
+    td {
+      padding: 9px 12px;
+      border-top: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    td:last-child { border-right: 0; }
+    tbody tr:nth-child(even) { background: #fafbfd; }
+
+    .id-col { width: 13%; }
+    .status-col { width: 16%; }
+
+    ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    li { margin: 3px 0; }
+
+    .must { color: #9a2d2d; font-weight: 700; }
+    .should { color: #875600; font-weight: 700; }
+
+    .note {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border-left: 4px solid var(--brand);
+      background: var(--brand-soft);
+      color: #303a55;
+    }
+
+    .footer {
+      margin-top: 30px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1180px);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .section-nav {
+      position: sticky;
+      top: 16px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      padding: 14px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 4px 14px rgba(23, 32, 51, 0.06);
+    }
+
+    .section-nav strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .section-nav ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .section-nav li { margin: 2px 0; }
+
+    .section-nav a {
+      display: block;
+      padding: 5px 7px;
+      border-radius: 5px;
+      color: #44506a;
+      font-size: 12px;
+      line-height: 1.25;
+      text-decoration: none;
+    }
+
+    .section-nav a:hover,
+    .section-nav a:focus {
+      color: var(--brand);
+      background: var(--brand-soft);
+      outline: none;
+    }
+
+    .content { min-width: 0; }
+    section { scroll-margin-top: 16px; }
+
+    @media (max-width: 760px) {
+      .page { padding: 20px 16px 40px; }
+      .layout { display: block; }
+      .section-nav {
+        position: relative;
+        top: 0;
+        max-height: none;
+        margin-bottom: 20px;
+      }
+      header { grid-template-columns: 1fr; }
+      .meta { text-align: left; }
+      .summary { grid-template-columns: 1fr; }
+      h1 { font-size: 24px; }
+      table { font-size: 13px; }
+    }
+
+    @media print {
+      .page { max-width: none; padding: 0; }
+      tr, h2, h3 { break-inside: avoid; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="layout">
+      <nav class="section-nav" aria-label="Requirements sections">
+        <strong>Contents</strong>
+        <ul>
+          <li><a href="#section-1">1. Purpose and Scope</a></li>
+          <li><a href="#section-2">2. Platform Foundation</a></li>
+          <li><a href="#section-3">3. Authentication</a></li>
+          <li><a href="#section-4">4. Sites and Templates</a></li>
+          <li><a href="#section-5">5. Lists and Libraries</a></li>
+          <li><a href="#section-6">6. Search and Jobs</a></li>
+          <li><a href="#section-7">7. Secrets</a></li>
+          <li><a href="#section-8">8. AI Connectors</a></li>
+          <li><a href="#section-9">9. AI Application Builder</a></li>
+          <li><a href="#section-10">10. Cross-Site Governance</a></li>
+          <li><a href="#section-11">11. Administration</a></li>
+          <li><a href="#section-12">12. SMTP and Email</a></li>
+          <li><a href="#section-13">13. Security and Audit</a></li>
+          <li><a href="#section-14">14. REST and Swagger</a></li>
+          <li><a href="#section-15">15. Technology Stack</a></li>
+          <li><a href="#section-16">16. Acceptance</a></li>
+        </ul>
+      </nav>
+
+      <div class="content">
+        <header>
+          <div>
+            <h1>Intranet Platform - Functional and Technical Requirements</h1>
+            <p class="subtitle">A SharePoint-lite, AI-assisted hybrid CMS (headed and headless) for collaboration, structured data, applications, and governed information sharing.</p>
+          </div>
+          <div class="meta">
+            <div><strong>Document type</strong> Requirements</div>
+            <div><strong>Version</strong> 1.0</div>
+            <div><strong>Status</strong> Draft</div>
+            <div><strong>Prepared</strong> 19 December 2026</div>
+          </div>
+        </header>
+
+        <section id="section-1">
+          <h2>1. Purpose and Scope</h2>
+          <p>The platform will provide secure, organization-wide collaboration through an authenticated hybrid CMS (supporting both a coupled headed web portal and headless REST API content delivery). It will combine SharePoint-like sites, lists, libraries, rich content modeling, draft/publish/preview versioning, permissions, templates, search, content webhooks, integrations, and AI-assisted application creation.</p>
+          <div class="summary">
+            <div><strong>Architecture</strong> Hybrid CMS: built-in headed Vue.js portal plus headless REST + Swagger APIs and content webhooks.</div>
+            <div><strong>Experience</strong> Browser-first with Windows Explorer access through WebDAV or an approved alternative.</div>
+            <div><strong>Security model</strong> Authentication, authorization, draft/published isolation, quotas, and scoped cross-site access.</div>
+          </div>
+        </section>
+
+    <section id="section-2">
+      <h2>2. Platform Foundation</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>PF-01</td><td><ul><li>The system shall run in Docker containers.</li><li>Container configuration shall support deployment to development, test, and production environments.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-02</td><td><ul><li>The backend shall use ASP.NET Core.</li><li>The frontend shall use pure Vue.js without Node.js, npm, or frontend build/bundling tools.</li><li>Approved JavaScript and CSS libraries may be referenced from downloaded, version-pinned local files stored in static application folders.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-03</td><td><ul><li>The platform shall support MySQL, Microsoft SQL Server, PostgreSQL, and SQLite.</li><li>Database providers shall be selectable by deployment configuration.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-04</td><td><ul><li>All user content, custom applications, list and library data, file BLOBs, metadata, templates, translations, skill Markdown, permissions, configuration, jobs, DataProtection keys, and audit data shall be stored in a supported database or a database-managed storage provider.</li><li>No user content or custom application shall depend on a fixed server-directory path or mutable server filesystem outside the database-backed storage contract (excluding immutable static frontend vendor assets shipped with the application).</li><li>Mounting the platform database on another compatible application instance shall restore the same accessible sites, content, permissions, templates, custom applications, and configuration without server-file dependencies.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-05</td><td><ul><li>The platform shall provide a responsive, mobile-first web experience across supported desktop, tablet, and phone browsers.</li><li>Layouts shall adapt to portrait and landscape orientations, narrow and wide viewports, touch and pointer input, and 200% text zoom.</li><li>Core list, library, search, chat, notification, and administration functions shall remain usable without a separate native mobile application.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-06</td><td><ul><li>The platform shall support multiple languages for user-interface labels and localized content.</li><li>Labels shall have a centralized translation model and configurable translations for every supported language, and headless REST endpoints shall support locale selection and fallback.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-07</td><td><ul><li>The platform shall expose a versioned REST API with Swagger/OpenAPI for site, list, library, application, and administrative management.</li><li>REST API resources shall cover authentication, users, roles, groups, sites, lists, libraries, files, templates, applications, jobs, search, connectors, AI configuration, quotas, retention, and audit records.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>PF-08</td><td><ul><li>The REST API shall include Swagger/OpenAPI documentation and an interactive API explorer.</li><li>API documentation shall identify authorization requirements, request and response schemas, validation rules, pagination, filtering, and error responses.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-3">
+      <h2>3. Authentication and Authorization</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>AA-01</td><td><ul><li>All intranet pages, headless delivery APIs, and services shall require authentication (via user identity or scoped service tokens) except the public About Us page, login entry point, and explicitly administrator-approved public published endpoints where enabled.</li><li>Direct URL access to protected or unpublished draft content shall return an authentication challenge or access-denied response.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AA-02</td><td><ul><li>The platform shall support ASP.NET Core Identity defaults and pluggable external identity providers.</li><li>Supported providers shall include OpenID Connect (OIDC), OAuth 2.0, SAML 2.0, cross-platform LDAP/LDAPS, Active Directory, Microsoft Entra ID (Azure AD), and SSO.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AA-03</td><td><ul><li>Users shall be able to sign in with a Microsoft account or Google account where enabled.</li><li>Account registration shall not be required for permitted external identity users.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AA-04</td><td><ul><li>Administrators shall be able to activate or deactivate user accounts.</li><li>Administrators shall be able to assign, modify, and revoke users' roles and group memberships.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AA-05</td><td><ul><li>Default security groups shall be provisioned for organizational units, named roles, subsites, custom user groups, and email groups.</li><li>Group membership shall be reflected consistently in authorization decisions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AA-06</td><td><ul><li>The platform shall enforce site, subsite, list, library, item, application, API, and action-level permissions.</li><li>Permissions shall support inheritance with explicit breaks and scoped overrides.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AA-07</td><td><ul><li>Site creation shall automatically provision four default groups: Read, Member, Owner, and Service Super Access.</li><li>Each default group shall have a documented permission profile, shall be manageable without changing system defaults, and shall not permit Service Super Access to bypass cross-site governance or audit controls.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-4">
+      <h2>4. Sites, Subsites, and Templates</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>ST-01</td><td><ul><li>The reserved <code>/sites/</code> route shall host site collections.</li><li>Users shall receive an appropriate not-found or access-denied response for unavailable sites.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-02</td><td><ul><li>Authorized users shall be able to create subsites, lists, libraries, and applications.</li><li>Authorized users shall be able to manage permissions for objects they own or administer.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-03</td><td><ul><li>Administrators shall be able to create a site collection in a new content database or an existing content database.</li><li>The platform shall retain the selected database association for each site collection.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-04</td><td><ul><li>Administrators shall be able to create additional content databases.</li><li>Database capacity and site-placement settings shall be manageable without modifying server-directory files.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-05</td><td><ul><li>Authorized users shall be able to save a site or subsite as a template.</li><li>Template creation shall offer with-content and without-content options.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-06</td><td><ul><li>Users shall be able to create a new site or subsite from an approved template.</li><li>Template use shall apply permissions and settings according to the template policy and target location.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-07</td><td><ul><li>Every site and subsite shall contain default technical and business context skill files in Markdown format.</li><li>Administrators shall control publication and approval of these skill files.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-08</td><td><ul><li>All approved templates shall be downloadable as portable template packages.</li><li>Template downloads shall exclude secrets and shall apply to the template's export policy for users, permissions, and external connections.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>ST-09</td><td><ul><li>The platform shall provide approved sample templates for wiki, blog, team/news, announcements, events, calendars, discussion boards, whiteboards, tasks, and projects.</li><li>Business users shall be able to create and modify these templates through supported site, list, library, column, view, and permission settings.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-5">
+      <h2>5. Lists and Libraries</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>LL-01</td><td><ul><li>Lists shall be represented by database tables.</li><li>Library files and their metadata shall be stored in database-managed BLOB storage.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-02</td><td><ul><li>Libraries shall support upload, download, preview, move, copy, delete, rename, and search.</li><li>Access to library operations shall follow item and library permissions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-03</td><td><ul><li>Lists and libraries shall maintain full version history supporting major (published) and minor (draft) versions across explicit publishing states: <code>Draft</code>, <code>In Review</code>, <code>Published</code>, <code>Scheduled</code>, and <code>Archived</code>.</li><li>Editing or saving a draft version shall not modify the live published version visible to standard readers until explicitly published or triggered by scheduled publication.</li><li>Authorized authors, reviewers, and headless preview consumers (using scoped preview permissions or preview tokens) shall be able to preview unpublished draft versions safely without exposing drafts to unauthorized users.</li><li>Authorized users shall be able to restore, compare (diff), and delete versions according to retention and version-quota policies.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-04</td><td><ul><li>Each list or library shall provide a studio for managing settings, columns, views, publishing rules, and validation rules.</li><li>Supported field/column types shall include: single-line text, multi-line plain text, rich text (supporting sanitized HTML, Markdown, or structured output), number (integer, decimal, currency, percentage), boolean (yes/no), date and date/time, choice and multi-choice (enum), lookup (single and multi-value), people and group picker, hyperlink/URL, slug/URL key, taxonomy/tags, attachment/media reference, JSON/structured content blocks (including repeatable blocks), and computed/formula (read-only derived fields).</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-05</td><td><ul><li>Column definitions shall support requiredness, defaults, validation, uniqueness, indexing, and lookup targets.</li><li>When database joins are unavailable or span separate tables or content databases, lookup columns shall be resolved server-side in .NET via batched queries while enforcing target-list permissions.</li><li>Configuration changes shall not expose unrelated data or bypass permissions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-06</td><td><ul><li>Users shall be able to add, edit, and manage list and library content through the platform UI or approved REST APIs.</li><li>Users shall also be able to manage content through approved client applications.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-07</td><td><ul><li>The platform shall provide WebDAV or an approved Explorer-compatible alternative for accessing libraries.</li><li>Users shall be able to open libraries in Windows Explorer or compatible desktop tools using authorized credentials (including scoped personal access tokens where browser SSO is unsupported), subject to authorization and policy.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>LL-08</td><td><ul><li>Administrators shall control a global and site-level upload extension blacklist.</li><li>Uploads shall be rejected before storage when an extension is explicitly blocked.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-09</td><td><ul><li>Lists and libraries shall be saved as templates and restored from approved templates.</li><li>Administrators or authorized template owners shall be able to download list and library templates.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-10</td><td><ul><li>Administrators shall configure storage, item-count, file-size, file-count, and version quotas for individual lists and libraries.</li><li>The platform shall display quota usage, warnings, current limits, and enforcement status and shall block operations that would exceed a hard limit.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-11</td><td><ul><li>The discussion-board template shall support threads, replies, reactions, subscriptions, moderation, and permission-based posting.</li><li>The task and project templates shall support assignments, priorities, statuses, dates, dependencies, progress, views, and notifications.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-12</td><td><ul><li>The wiki, blog, announcements, events, and news templates shall support rich text, author metadata, comments, subscriptions, and the unified draft, review, preview, publish, and scheduled publication lifecycle defined in <code>LL-03</code>.</li><li>The calendar and events templates shall support date ranges, recurrence, reminders, attendees, categories, and calendar views.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>LL-13</td><td><ul><li>The whiteboard template shall support browser-based collaborative drawing and text editing with realtime updates.</li><li>Whiteboard content shall be stored in database-managed library or application storage and shall follow the target object's permissions and retention policy.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>LL-14</td><td><ul><li>Libraries shall support authorized video uploads and browser-based video streaming (including learning and training content scenarios).</li><li>Streaming shall use seekable HTTP range delivery over chunked database-managed storage within configured database size and throughput limits, with optional transcoding when enabled.</li><li>When a video format is unsupported for inline browser playback or exceeds configured database streaming thresholds, the platform shall gracefully fall back to authorized lazy download.</li><li>Video metadata, captions, thumbnails, versions, and playback state shall be stored in database-managed records and shall remain subject to library permissions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-6">
+      <h2>6. Search, Realtime, and Scheduled Processing</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>RT-01</td><td><ul><li>The platform shall provide indexed search across authorized sites, lists, libraries, metadata, and published applications.</li><li>Search results shall honor the requesting user's permissions and shall use a search solution compatible with ASP.NET Core.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>RT-02</td><td><ul><li>Index updates shall support scheduled, event-driven, and manual indexing.</li><li>The system shall record indexing status and errors for administrators.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>RT-03</td><td><ul><li>The platform shall use SignalR for realtime notifications and application updates.</li><li>Realtime operations shall enforce the same authorization rules as the corresponding HTTP operations.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>RT-04</td><td><ul><li>The system shall provide scheduled .NET jobs for recurring, delayed, and interval-based processing.</li><li>By default, cron jobs and background workers shall run in-process within the ASP.NET Core web application host to avoid database locking conflicts (such as SQLite file locks), with an optional dedicated worker mode using database-backed distributed locks for multi-instance scale-out.</li><li>Administrators shall be able to enable, disable, pause, retry, and monitor jobs.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>RT-05</td><td><ul><li>Administrators and authorized business users shall create cron-style jobs within their site permissions.</li><li>Jobs shall send email notifications, modify list items, add list items, or run approved automated prompts.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>RT-06</td><td><ul><li>An isolated .NET Core sandbox shall be an optional administrator-enabled capability for scheduled and custom jobs.</li><li>When enabled, the sandbox shall restrict resources, network access, filesystem access, and secrets to explicitly approved job permissions.</li><li>When disabled, normal AI operations, content APIs, schedules, and approved platform functions shall continue normally unless a specific job has been explicitly configured to require sandbox isolation.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-7">
+      <h2>7. Secrets and Service Accounts</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>SA-01</td><td><ul><li>The platform shall integrate with an available .NET Core-compatible Vault solution or equivalent secrets manager.</li><li>Secrets shall not be stored in source code, ordinary configuration files, browser scripts, or chat transcripts.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SA-02</td><td><ul><li>Database-managed accounts shall support credential rotation and least-privilege access.</li><li>Credential access shall be auditable and restricted to authorized services or administrators.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SA-03</td><td><ul><li>The system shall mask secret values in UI, logs, exports, and administrative responses.</li><li>Secret and identity access shall generate audit records.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-8">
+      <h2>8. External and AI Connectors</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>CN-01</td><td><ul><li>The platform shall provide connectors for OpenAI, Gemini, Amazon Bedrock, Groq, Grok, Claude, DeepSeek, and Ollama.</li><li>Connectors shall support configuration of approved endpoints and credentials without source-code changes.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>CN-02</td><td><ul><li>A generic connector shall interact with external applications outside the platform to ingest data, synchronize records, and emit or receive webhooks.</li><li>The generic connector shall support outbound REST, OData, and GraphQL client interfaces; the platform itself shall expose REST and Swagger/OpenAPI for headed and headless site, list, and library APIs rather than inbound GraphQL or OData servers.</li><li>The platform shall provide scoped <strong>Content Webhooks</strong> (configurable per site, list, or library) for content lifecycle and schema events including <code>content.draft.created</code>, <code>content.draft.updated</code>, <code>content.published</code>, <code>content.unpublished</code>, <code>content.archived</code>, <code>content.deleted</code>, <code>media.updated</code>, and <code>schema.updated</code> to drive headless cache invalidation, static rebuilds, and external synchronization.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>CN-03</td><td><ul><li>Connectors and webhooks shall support authentication, retries, backoff, timeouts, pagination, data mapping, SSRF protection against private internal network targets, and status reporting.</li><li>Administrators shall be able to enable or disable connector and content-webhook access at group, site, list, or library scope.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>CN-04</td><td><ul><li>The system shall sign outgoing content webhooks (HMAC/signature headers with replay protection and idempotency keys), validate incoming webhook payloads, and apply connector-specific authorization and permission-safe event payload filtering.</li><li>All content-webhook and connector executions shall support dead-letter inspection, manual retry, logging, and auditing.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-9">
+      <h2>9. AI Chatbot and Application Builder</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>AI-01</td><td><ul><li>The chatbot shall connect to approved LLM providers and use the platform's available APIs and connectors.</li><li>The chatbot shall operate only within the user's access rights and approved AI quota.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-02</td><td><ul><li>The chatbot shall use published skill and context Markdown files from the relevant site or subsite.</li><li>It shall use published organization-wide technical and security skills as mandatory constraints.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-03</td><td><ul><li>Only organization administrators shall publish or approve changes to global technical and security skill files.</li><li>Site skill files shall require administrator approval before publication and shall not be directly editable through normal user access.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-04</td><td><ul><li>The chatbot shall create secure client-side applications using safe HTML, CSS, pure JavaScript, or vendored Vue.js browser assets without Node.js or npm build tools.</li><li>Generated applications shall call only approved platform REST APIs through a controlled host bridge, shall execute in an isolated browser sandbox (preventing direct access to main-app cookies or storage), and shall not bypass authentication or authorization.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-05</td><td><ul><li>The chatbot shall provision and modify lists, libraries, columns, views, and application settings only through approved REST APIs.</li><li>Users shall be able to create or modify applications only within their granted permissions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-06</td><td><ul><li>The chatbot shall generate Markdown reference and context files for each application.</li><li>The context files shall be updated when the application is created or modified and stored in the relevant subsite library.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-07</td><td><ul><li>Safe HTML/CSS/JavaScript applications shall be stored as library content in the relevant subsite.</li><li>Applications shall execute inside an isolated browser sandbox boundary and only as authorized by library and application access policies.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-08</td><td><ul><li>The chatbot shall be able to configure approved scheduled jobs, realtime events, search operations, and connector interactions.</li><li>The chatbot shall not create or change infrastructure, database credentials, or security policies outside approved capabilities.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI-09</td><td><ul><li>Business-created applications shall be saveable as templates and exported as portable self-contained offline mockup packages.</li><li>Offline browser <code>localStorage</code> persistence applies exclusively to exported custom AI-created applications and shall not be required or used as offline storage for the main intranet platform.</li><li>An exported application shall open directly in a browser using <code>localStorage</code> mock data without requiring server-side authentication, Node.js, build tools, or backend connectivity.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-10">
+      <h2>10. Cross-Site Governance</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>XS-01</td><td><ul><li>Administrators shall approve read or edit access to content shared between sites or site collections.</li><li>Cross-site grants shall define approved content, operations, users, groups, and duration.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>XS-02</td><td><ul><li>The platform shall support scoped system accounts for governed cross-site communication.</li><li>System accounts shall receive only the permissions required for an approved integration.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>XS-03</td><td><ul><li>A system account shall elevate access only for a documented business need and an explicitly approved workflow.</li><li>Elevated access shall be time-bounded where policy requires and shall be fully auditable.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>XS-04</td><td><ul><li>The system shall prevent cross-site access unless the source, target, requester, approver, and requested scope are recorded.</li><li>Administrators shall be able to revoke cross-site permissions immediately.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-11">
+      <h2>11. Administration, Quotas, and Reporting</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>AD-01</td><td><ul><li>Administrators shall manage users, roles, groups, sites, databases, connectors, and AI access points.</li><li>Administrative actions shall require appropriate privileged roles and shall be audited.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-02</td><td><ul><li>Administrators shall configure approved AI provider access points and model policies.</li><li>AI credentials and endpoints shall be managed outside ordinary end-user configuration.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-03</td><td><ul><li>Administrators shall set AI usage quotas for users and groups.</li><li>The system shall display daily consumption and enforce quota limits by selected time and usage unit.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-04</td><td><ul><li>Users shall be able to view their own current and historical usage.</li><li>Administrators shall be able to view organizational, group, site, user, and provider consumption.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>AD-05</td><td><ul><li>Administrators shall publish organization-wide technical and security Markdown files.</li><li>Published files shall apply to every applicable site and subsite.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-06</td><td><ul><li>The system shall maintain audit records for authentication, authorization, administration, content changes, exports, connectors, and AI actions.</li><li>Audit records shall include actor, action, target, timestamp, source, and outcome.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-07</td><td><ul><li>Administrators shall create, assign, enable, disable, and review retention policies.</li><li>Retention policies shall support rules by site, list, library, content type, age, activity, and legal hold.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-08</td><td><ul><li>Administrators shall manage alternate access mappings for public, internal, intranet, extranet, and custom URL zones.</li><li>Mappings shall support multiple public host names, HTTPS bindings, canonical URL selection, redirects, and removal or deactivation of obsolete mappings.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AD-09</td><td><ul><li>Alternate access mappings shall be validated against allowed host names, TLS configuration, authentication context, and routing policies before activation.</li><li>Alternate access changes shall be audited and shall not expose content outside the permissions of the requesting user or identity provider.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-12">
+      <h2>12. SMTP and Incoming Email</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>SMTP-01</td><td><ul><li>Administrators shall configure SMTP servers, ports, TLS/SSL, authentication, sender addresses, and relay controls.</li><li>SMTP credentials shall be managed in Vault and shall not appear in source code, exports, browser scripts, or logs.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-02</td><td><ul><li>The platform shall send transactional notifications, scheduled-job alerts, workflow approvals, system messages, and administrator alerts through SMTP.</li><li>Outgoing email shall support configurable recipients, subjects, HTML or plain-text bodies, and authorized attachments or library references.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-03</td><td><ul><li>Email templates shall support approved branding, multilingual labels, and configurable site or organization context.</li><li>System-generated email content shall be HTML-sanitized and shall prevent header injection and prohibited recipient targets.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-04</td><td><ul><li>Outgoing email shall use a durable queue with retry, backoff, timeout, bounce, and dead-letter handling.</li><li>Administrators shall monitor queued, sent, failed, bounced, and retried email and shall be able to retry or cancel authorized messages.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-05</td><td><ul><li>The platform shall enforce configurable outgoing limits per user, site, application, connector, and service account.</li><li>Authorized users shall view delivery status for notifications they are permitted to manage.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>SMTP-06</td><td><ul><li>The platform shall support administrator-approved inbound email using IMAP polling or a mail gateway or inbound API.</li><li>Incoming email shall be securely associated with an approved organization, site collection, site, list, library, workflow, or route.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-07</td><td><ul><li>The parser shall extract sender, recipients, subject, plain-text body, HTML body, headers, message identifiers, MIME parts, embedded images, and attachments.</li><li>The system shall sanitize HTML and shall not execute scripts or render unsafe content directly in the browser.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-08</td><td><ul><li>Incoming email shall support routing rules that map approved senders and recipients to users, groups, sites, lists, libraries, or workflows.</li><li>Routing shall enforce sender authentication, authorization, and configured recipient addresses.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-09</td><td><ul><li>Incoming attachments shall be checked against the upload extension blacklist, MIME type policy, size limits, and malware-scanning policy.</li><li>Approved attachments shall be stored in the target library according to permissions and retention rules.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-10</td><td><ul><li>The system shall detect duplicate incoming messages using message identifiers and delivery identifiers.</li><li>Parsing, routing, attachment, authentication, and delivery failures shall be quarantined or marked as failed and reviewed by administrators.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-11</td><td><ul><li>All incoming and outgoing email operations shall be auditable with sender, recipients, route, target, timestamp, correlation identifier, outcome, and sanitized error information.</li><li>SMTP credentials, access tokens, sensitive headers, and full external errors shall not be exposed to browser users or ordinary logs.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-12</td><td><ul><li>Administrators or authorized site owners shall configure one or more inbound email addresses for a list or library.</li><li>Inbound email shall create a list item or library file according to the target object's approved email settings and permissions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-13</td><td><ul><li>Parsed email fields shall map to configurable list columns, including sender, recipients, subject, sent date, received date, plain-text body, HTML body, headers, and attachments.</li><li>The system shall support default values and validation rules for mapped list columns.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-14</td><td><ul><li>Incoming email items shall support attachment storage in an associated library or in the target list according to the administrator-approved configuration.</li><li>Embedded images and HTML content shall be sanitized and shall not execute scripts or external browser resources outside approved policy.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-15</td><td><ul><li>Email-enabled lists and libraries shall support allowlists, blocklists, sender authentication, domain restrictions, and optional approval for unknown senders.</li><li>Rejected or quarantined email shall be retained only according to configured retention and security policies.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SMTP-16</td><td><ul><li>The platform shall support conversation grouping and reply handling using message, in-reply-to, references, subject, and target identifiers.</li><li>Email replies shall update an existing list item or create a new item only when configured routing rules permit it.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-13">
+      <h2>13. Security, Privacy, and Audit Controls</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>SP-01</td><td><ul><li>The system shall validate all user and connector input and apply output encoding to prevent injection attacks.</li><li>Uploaded files shall be scanned or otherwise governed according to deployment policy.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SP-02</td><td><ul><li>The system shall enforce HTTPS for all supported network communication.</li><li>Cookies and tokens shall use secure, appropriate lifecycle and privacy settings.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SP-03</td><td><ul><li>Logs shall not expose passwords, access tokens, secret values, or sensitive prompt content.</li><li>Personally identifiable and organizationally sensitive data shall be handled according to configured retention policies.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>SP-04</td><td><ul><li>The platform shall provide backups and restore procedures for database, configuration, and managed content.</li><li>Restore operations shall preserve permissions and audit metadata.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>SP-05</td><td><ul><li>External users shall receive only generic browser error responses and shall not see stack traces, internal paths, credentials, or provider details.</li><li>After authentication, authorized administrators shall review application errors stored in the database, including classified call stacks and correlation identifiers.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-14">
+      <h2>14. REST API and Swagger Governance</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>API-01</td><td><ul><li>The REST API (documented via Swagger/OpenAPI) shall serve both the built-in headed UI and external headless consumers, providing create, read, update, delete, draft, preview, publish, restore, export, import, and action operations for all sites, lists, libraries, applications, and platform-managed resources.</li><li>API operations shall use consistent resource models, HTTP methods, status codes, <code>ETag</code>/cache headers, and error envelopes.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>API-02</td><td><ul><li>Swagger/OpenAPI shall expose separate, environment-specific definitions for development, test, and production.</li><li>The interactive documentation shall support authenticated testing and shall not expose production secrets or restricted operations beyond the caller's permissions.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>API-03</td><td><ul><li>Every REST operation shall enforce the same authentication and authorization rules as the browser interface.</li><li>The API shall support approved service identities, scoped system accounts, and least-privilege access.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>API-04</td><td><ul><li>The API shall support pagination, filtering, sorting, field selection, draft/preview query parameters, locale fallback, configurable per-site/app CORS policies, bulk operations, optimistic concurrency, idempotency keys, and standardized correlation identifiers.</li><li>Bulk operations shall report per-resource success or failure without exposing protected information.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>API-05</td><td><ul><li>API rate limits and quota controls shall be configurable per user, group, application, IP range, and service account.</li><li>Rate-limit responses shall identify retry conditions without disclosing internal implementation details.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+            <tr><td>API-06</td><td><ul><li>All API requests and administrative actions shall be recorded with actor, scope, operation, target, timestamp, source, correlation identifier, and outcome.</li><li>Administrators shall be able to review and export API audit records through the management interface or API.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-15">
+      <h2>15. Technology-Stack Compatibility</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>TC-01</td><td><ul><li>Requirements shall be implemented using ASP.NET Core services, minimal or controller-based APIs, built-in dependency injection, and existing ASP.NET Core middleware.</li><li>The frontend shall use pure Vue.js and standard browser APIs (ES modules, import maps, and downloaded local JS/CSS libraries in app folders) without Node.js, npm, frontend build tools, or server-side frontend frameworks.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-02</td><td><ul><li>Database-provider requirements shall be isolated behind an application data-access abstraction, with lookup resolution performed server-side in .NET when joins are unsupported or cross database boundaries.</li><li>Supported providers shall include MySQL, Microsoft SQL Server, PostgreSQL, and SQLite without changing application REST resources or UI behavior.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-03</td><td><ul><li>REST API and Swagger/OpenAPI implementations shall use ASP.NET Core API tooling for site, list, library, and admin endpoints and remain compatible with the selected data and authentication providers.</li><li>Swagger shall not expose environment secrets or operations that the caller is not authorized to use.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-04</td><td><ul><li>Incoming and outgoing email shall use a .NET-compatible SMTP library or mail gateway and ASP.NET Core hosted background processing.</li><li>Mail parsing, routing, duplicate detection, attachment controls, and list or library creation shall execute as application services rather than server-directory scripts.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-05</td><td><ul><li>Realtime and scheduled processing shall use ASP.NET Core-compatible SignalR and hosted-job components running in-process inside the web application by default (preventing DB file locks) with an optional dedicated worker profile.</li><li>Job implementations shall use scoped database contexts, distributed DB locks when scaled out, and support retry, cancellation, concurrency, and status reporting.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-06</td><td><ul><li>WebDAV (or an approved Explorer-compatible alternative), indexed search, Vault, and outbound REST, OData, and GraphQL generic connectors shall integrate through ASP.NET Core middleware, HTTP clients, SDKs, or isolated services.</li><li>Third-party components shall remain replaceable by configuration and shall not require mutable server content paths, Node.js build pipelines, or inbound GraphQL/OData servers.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-07</td><td><ul><li>Docker deployments shall run the application (with in-process workers by default), optional supporting services, and isolated sandbox jobs using environment-based configuration.</li><li>Virtual paths and database-managed content shall prevent reliance on mutable server-directory storage.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-08</td><td><ul><li>AI and generic external connectors shall use registered ASP.NET Core HTTP clients and provider SDKs with centralized authentication, retry, timeout, quota, SSRF filtering, and audit services.</li><li>The browser shall receive only approved application responses and shall never receive provider secrets or raw infrastructure errors.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>TC-09</td><td><ul><li>Only the browser-facing web application and its explicitly published REST (Swagger), WebDAV/Explorer, SignalR, and webhook endpoints shall be exposed externally.</li><li>Databases, search, Vault, optional dedicated workers, cron schedulers, email processors, AI provider adapters, sandbox services, and administrative infrastructure shall remain on private networks and shall not have public routes.</li><li>Internal services shall communicate only through approved private service endpoints and shall require service identity or network trust plus authorization.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-16">
+      <h2>16. Acceptance Principles</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="id-col">Area</th><th>Acceptance Requirement</th><th class="status-col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Security</td><td><ul><li>Protected resources cannot be accessed anonymously or through an insufficient role.</li><li>Cross-site and elevated access use only approved, auditable scopes.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>Content</td><td><ul><li>Lists, libraries, versions, templates, and permissions perform consistently across supported databases.</li><li>Library files remain in database-managed storage and are not held in server-directory application content.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>AI</td><td><ul><li>Generated applications respect approved skills, APIs, permissions, and quotas.</li><li>Generated applications include synchronized Markdown context and reference files.</li></ul></td><td><span class="must">MUST</span></td></tr>
+            <tr><td>Operations</td><td><ul><li>Docker deployment, database selection, search indexing, jobs, monitoring, and usage reporting are configurable and observable.</li><li>Administrators can enable, limit, revoke, and audit integrations and AI access.</li></ul></td><td><span class="must">MUST</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="note"><strong>Priority definition:</strong> <span class="must">MUST</span> indicates a release-critical requirement. <span class="should">SHOULD</span> indicates an important requirement that may be phased if explicitly approved and tracked.</p>
+
+    <footer class="footer">
+      This requirements document describes the intended functional and technical baseline. Detailed interface designs, data schemas, provider-specific configuration, deployment topology, and compliance rules should be defined in the subsequent solution architecture and implementation specifications.
+    </footer>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

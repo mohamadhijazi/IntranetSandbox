@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · AI Intranet</title>
+  <link rel="stylesheet" href="/entry.css">
+  <script src="/login.js" defer></script>
+</head>
+<body>
+  <main class="login panel">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>AI Intranet</div>
+    <h1>Sign in</h1>
+    <p id="login-error" class="error" role="alert" hidden></p>
+    <section id="external-providers" aria-label="Sign-in options" hidden></section>
+    <form id="login-form" method="post">
+      <div class="field">
+        <label for="username">Local username</label>
+        <input id="username" name="username" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+    <form id="ldap-form" method="post" hidden>
+      <div class="field">
+        <label for="ldap-username">Directory username</label>
+        <input id="ldap-username" name="username" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="ldap-password">Directory password</label>
+        <input id="ldap-password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="primary">Sign in with directory</button>
+    </form>
+    <footer><a href="/about">About us</a></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.git/
+**/node_modules/
+src/Intranet.Web/data/
+temp/
+**/package.json
+**/.env
+**/.env.*
+!docker/.env.example

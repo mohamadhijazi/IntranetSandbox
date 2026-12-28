@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS PersonalAccessTokens (Id UUID PRIMARY KEY, Prefix TEXT NOT NULL UNIQUE, TokenHash TEXT NOT NULL, PayloadJson JSONB NOT NULL, CreatedUtc TIMESTAMPTZ NOT NULL);
+CREATE INDEX IF NOT EXISTS IX_PersonalAccessTokens_Prefix ON PersonalAccessTokens(Prefix);
+INSERT INTO AuthProviders (Id, PayloadJson, CreatedUtc) VALUES ('00000000-0000-0000-0000-000000000001', '{"id":"00000000-0000-0000-0000-000000000001","name":"local","displayName":"Local","type":"Local","enabled":true,"autoProvision":true,"requireVerifiedEmail":true,"createdUtc":"2026-01-01T00:00:00+00:00"}', '2026-01-01T00:00:00+00:00');

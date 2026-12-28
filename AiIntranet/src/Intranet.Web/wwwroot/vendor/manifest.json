@@ -1,0 +1,25 @@
+{
+  "libraries": [
+    {
+      "name": "vue",
+      "version": "3.5.13",
+      "source": "https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.prod.js",
+      "path": "vue/vue.esm-browser.prod.js",
+      "sha256": "e28585ba6e1f47ab53e4784ccef9d7522437f58391b3dce7ddddce2532d6955e"
+    },
+    {
+      "name": "vue-router",
+      "version": "4.5.0",
+      "source": "https://unpkg.com/vue-router@4.5.0/dist/vue-router.esm-browser.prod.js",
+      "path": "vue-router/vue-router.esm-browser.prod.js",
+      "sha256": "7fe472ff94fe37bac5f5f0b508272c01d6ca9e366073da42aeee47da93dab776"
+    },
+    {
+      "name": "dompurify",
+      "version": "3.2.4",
+      "source": "https://unpkg.com/dompurify@3.2.4/dist/purify.es.mjs",
+      "path": "dompurify/purify.es.mjs",
+      "sha256": "3b024991882ccc83066a8f0e64f3ff2a84d7638e64591221f6b04f8c10cbb3c2"
+    }
+  ]
+}

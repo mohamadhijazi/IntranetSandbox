@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS SearchDocuments (Id CHAR(36) NOT NULL PRIMARY KEY, SiteId CHAR(36) NOT NULL, PayloadJson LONGTEXT NOT NULL, UpdatedUtc DATETIME(6) NOT NULL, INDEX IX_SearchDocuments_SiteId_UpdatedUtc (SiteId, UpdatedUtc));

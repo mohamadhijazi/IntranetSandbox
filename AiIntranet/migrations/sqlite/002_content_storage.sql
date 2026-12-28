@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS FileChunks (FileVersionId TEXT NOT NULL, ChunkIndex INTEGER NOT NULL, ByteOffset INTEGER NOT NULL, Length INTEGER NOT NULL, Sha256 TEXT NOT NULL, Data BLOB NOT NULL, PRIMARY KEY (FileVersionId, ChunkIndex));
+CREATE TABLE IF NOT EXISTS OutboxMessages (Id TEXT NOT NULL PRIMARY KEY, EventType TEXT NOT NULL, AggregateId TEXT NOT NULL, SiteId TEXT NOT NULL, PayloadJson TEXT NOT NULL, CorrelationId TEXT NOT NULL, Status TEXT NOT NULL, RetryCount INTEGER NOT NULL, NextAttemptUtc TEXT NULL, CreatedUtc TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS IX_OutboxMessages_Status_NextAttemptUtc ON OutboxMessages(Status, NextAttemptUtc);

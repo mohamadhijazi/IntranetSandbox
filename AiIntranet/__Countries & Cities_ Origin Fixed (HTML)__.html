@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+  <title>Countries &amp; Cities | AI Intranet</title>
+  <style>
+    :root{font-family:system-ui,Segoe UI,sans-serif;color:#203047;background:#f2f6fb}
+    *{box-sizing:border-box}body{margin:0}.wrap{max-width:1150px;margin:auto;padding:22px}
+    header{background:linear-gradient(110deg,#152e57,#187c91);color:#fff;padding:25px;border-radius:17px}
+    h1,h2,p{margin-top:0}.panel{background:#fff;border:1px solid #dae3ee;border-radius:14px;margin-top:16px;padding:18px}
+    .row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.field{display:grid;gap:5px;flex:1;min-width:160px}
+    label{font-size:13px;font-weight:650}input,select,textarea{font:inherit;padding:10px;border:1px solid #b9c8d8;border-radius:8px;width:100%;background:#fff;color:#203047}
+    button{border:0;background:#1463a4;color:#fff;border-radius:8px;padding:10px 14px;cursor:pointer;font:inherit}
+    button.secondary{background:#e3edf8;color:#19476b}button.danger{background:#b52f40}button.small{font-size:13px;padding:6px 9px}
+    .tabs{display:flex;gap:8px;margin-top:16px}.tabs button{background:#dfe9f4;color:#25435f}.tabs button.active{background:#1463a4;color:#fff}
+    .hidden{display:none}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px}.toolbar input{max-width:260px}
+    .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:10px;text-align:left;border-bottom:1px solid #e4eaf1}th{background:#f0f5fa}
+    .muted{color:#60738a;font-size:13px}.notice{padding:12px;background:#eaf3ff;border-radius:9px;white-space:pre-wrap;margin-top:12px}.error{background:#ffeded;color:#9b2732}
+    dialog{border:0;border-radius:14px;padding:22px;width:min(520px,95vw);box-shadow:0 15px 55px #0004}dialog::backdrop{background:#0019}form{display:grid;gap:12px}.actions{white-space:nowrap}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Countries &amp; Cities</h1><p>AI Intranet directory and city comments</p></header>
+  <section class="panel">
+    <div class="row">
+      <button id="refresh">Refresh</button>
+      <button id="seed" class="secondary">Provision &amp; Seed</button>
+    </div>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  </section>
+  <nav class="tabs">
+    <button class="active" data-tab="countries">Countries</button>
+    <button data-tab="cities">Cities</button>
+    <button data-tab="comments">Comments</button>
+  </nav>
+  <main>
+    <section class="panel" id="countries">
+      <div class="toolbar"><h2>Countries</h2><div class="row"><input class="search" placeholder="Search"><button class="add">+ Add</button></div></div>
+      <div class="scroll"><table><thead><tr><th>Code</th><th>Name</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="panel hidden" id="cities">
+      <div class="toolbar"><h2>Cities</h2><div class="row"><input class="search" placeholder="Search"><button class="add">+ Add</button></div></div>
+      <div class="scroll"><table><thead><tr><th>City</th><th>Country</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="panel hidden" id="comments">
+      <div class="toolbar"><h2>Comments</h2><div class="row"><input class="search" placeholder="Search"><button class="add">+ Add</button></div></div>
+      <div class="scroll"><table><thead><tr><th>City</th><th>Comment</th><th>Author</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+    </section>
+  </main>
+</div>
+<dialog id="dialog">
+  <form id="editForm">
+    <h2 id="dialogTitle">Edit</h2><div id="inputs"></div>
+    <div class="row"><button type="button" id="cancel" class="secondary">Cancel</button><button type="submit">Save</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+const COUNTRIES=[
+  ["AD","Andorra"],["AE","United Arab Emirates"],["AF","Afghanistan"],["AG","Antigua & Barbuda"],["AL","Albania"],["AR","Argentina"],["AU","Australia"],["AT","Austria"],["BD","Bangladesh"],["BE","Belgium"],["BR","Brazil"],["CA","Canada"],["CH","Switzerland"],["CN","China"],["CZ","Czech Republic"],["DE","Germany"],["DK","Denmark"],["EG","Egypt"],["ES","Spain"],["FI","Finland"],["FR","France"],["GB","Britain (UK)"],["GR","Greece"],["IN","India"],["ID","Indonesia"],["IE","Ireland"],["IT","Italy"],["JP","Japan"],["KE","Kenya"],["KR","Korea (South)"],["MY","Malaysia"],["MX","Mexico"],["NL","Netherlands"],["NZ","New Zealand"],["NO","Norway"],["PK","Pakistan"],["PH","Philippines"],["PL","Poland"],["PT","Portugal"],["QA","Qatar"],["RO","Romania"],["RU","Russia"],["SA","Saudi Arabia"],["SE","Sweden"],["SG","Singapore"],["TH","Thailand"],["TR","Turkey"],["UA","Ukraine"],["US","United States"],["VN","Vietnam"],["ZA","South Africa"]
+];
+const CITIES=[
+  ["Riyadh","SA"],["Jeddah","SA"],["Mecca","SA"],["Medina","SA"],["Dammam","SA"],["Dubai","AE"],["Abu Dhabi","AE"],["New York","US"],["Los Angeles","US"],["Chicago","US"],["Houston","US"],["London","GB"],["Manchester","GB"],["Paris","FR"],["Berlin","DE"],["Munich","DE"],["Mumbai","IN"],["Delhi","IN"],["Bengaluru","IN"],["Beijing","CN"],["Shanghai","CN"],["Tokyo","JP"],["Osaka","JP"],["Toronto","CA"],["Sydney","AU"],["Melbourne","AU"],["Cairo","EG"],["Istanbul","TR"],["Sao Paulo","BR"],["Rome","IT"],["Madrid","ES"],["Johannesburg","ZA"],["Mexico City","MX"],["Jakarta","ID"],["Seoul","KR"],["Singapore","SG"],["Doha","QA"],["Kuwait City","KW"],["Amman","JO"],["Beirut","LB"],["Casablanca","MA"],["Moscow","RU"],["Amsterdam","NL"],["Stockholm","SE"],["Copenhagen","DK"],["Bangkok","TH"],["Manila","PH"],["Hanoi","VN"],["Buenos Aires","AR"],["Lima","PE"],["Dublin","IE"],["Lisbon","PT"],["Athens","GR"],["Warsaw","PL"],["Prague","CZ"],["Vienna","AT"],["Brussels","BE"],["Nairobi","KE"],["Addis Ababa","ET"]
+];
+const $=s=>document.querySelector(s);
+const escapeHtml=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const defs={
+  countries:{name:"Countries",slug:"countries"},
+  cities:{name:"Cities",slug:"cities"},
+  comments:{name:"CityComments",slug:"city-comments"}
+};
+const state={items:{countries:[],cities:[],comments:[]},edit:null,ids:{}};
+function note(text,error=false){$("#notice").textContent=text;$("#notice").classList.toggle("error",error)}
+function fieldValue(item,name){return item?.fieldValues?.[name]??item?.fields?.[name]??item?.[name]??""}
+function itemId(item){return item?.id??item?.itemId??item?.Id}
+function hasSDK(){return !!window.IntranetApp?.lists}
+let csrfToken=null;
+async function getCsrf(){
+  if(csrfToken)return csrfToken;
+  const response=await fetch("/api/v1/auth/csrf",{credentials:"same-origin",headers:{Accept:"application/json"}});
+  if(!response.ok)throw Error("Unable to obtain CSRF token ("+response.status+")");
+  csrfToken=(await response.json()).requestToken;
+  return csrfToken;
+}
+async function api(path,options={}){
+  const method=(options.method||"GET").toUpperCase();
+  const headers={Accept:"application/json",...(options.headers||{})};
+  if(!["GET","HEAD","OPTIONS"].includes(method)){
+    headers["X-CSRF-Token"]=await getCsrf();
+  }
+  if(options.body!==undefined)headers["Content-Type"]="application/json";
+  const response=await fetch(path,{method,credentials:"same-origin",headers,body:options.body===undefined?undefined:JSON.stringify(options.body)});
+  if(!response.ok)throw Error("HTTP "+response.status+" "+method+" "+path+": "+(await response.text()).slice(0,350));
+  if(response.status===204)return null;
+  const text=await response.text();
+  return text?{data:JSON.parse(text),response}:null;
+}
+function directScope(){
+  const segments=location.pathname.split("/").filter(Boolean);
+  const siteIndex=segments.indexOf("sites");
+  if(location.origin==="null"||siteIndex<0)return "/api/v1/sites/test/subsites/sub1/subsites/sub2";
+  let scope="/api/v1/sites/"+encodeURIComponent(segments[siteIndex+1]);
+  for(let i=siteIndex+2;i<segments.length-1;i++){
+    if(segments[i]==="subsites"&&segments[i+1])scope+="/subsites/"+encodeURIComponent(segments[++i]);
+    else if(segments[i]==="libraries")break;
+  }
+  return scope;
+}
+async function discoverDirect(){
+  const treeResult=await api(directScope()+"/tree?preview=true");
+  const tree=treeResult.data;
+  for(const [key,definition] of Object.entries(defs)){
+    const match=(tree.lists||[]).find(x=>x.slug===definition.slug||x.name===definition.name);
+    state.ids[key]=match?.id||match?.listId||null;
+  }
+  if(!state.ids.countries||!state.ids.cities)throw Error("Countries and Cities lists are not available in this subsite.");
+}
+async function read(key){
+  let result;
+  if(hasSDK()){
+    result=await window.IntranetApp.lists.getItems(key);
+  }else{
+    await discoverDirect();
+    if(!state.ids[key]){state.items[key]=[];return}
+    const response=await api("/api/v1/lists/"+encodeURIComponent(state.ids[key])+"/items?preview=true&take=500");
+    result=response.data;
+  }
+  state.items[key]=Array.isArray(result)?result:Array.isArray(result?.items)?result.items:Array.isArray(result?.data)?result.data:[];
+}
+async function refresh(){for(const key of Object.keys(defs))await read(key);render();note("Connected to intranet lists.")}
+function country(code){return fieldValue(state.items.countries.find(x=>fieldValue(x,"Code")===code),"Title")||code}
+function city(id){return fieldValue(state.items.cities.find(x=>String(itemId(x))===String(id)),"Title")||"(missing city)"}
+function tab(key){document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!==key));document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===key))}
+function render(){
+  for(const key of Object.keys(defs)){
+    const q=($("#"+key+" .search").value||"").toLowerCase();
+    const items=state.items[key].filter(x=>JSON.stringify(x.fieldValues??x).toLowerCase().includes(q));
+    $("#"+key+" tbody").innerHTML=items.map(x=>{
+      const id=itemId(x),rid=escapeHtml(id);
+      const cells=key==="countries"?[fieldValue(x,"Code"),fieldValue(x,"Title")]:key==="cities"?[fieldValue(x,"Title"),country(fieldValue(x,"CountryCode"))]:[city(fieldValue(x,"CityItemId")),fieldValue(x,"Body"),fieldValue(x,"AuthorName")];
+      return "<tr>"+cells.map(v=>"<td>"+escapeHtml(v)+"</td>").join("")+"<td class=\"actions\"><button class=\"small secondary\" data-act=\"edit\" data-key=\""+key+"\" data-id=\""+rid+"\">Edit</button> <button class=\"small danger\" data-act=\"delete\" data-key=\""+key+"\" data-id=\""+rid+"\">Delete</button></td></tr>";
+    }).join("")||"<tr><td colspan=\"4\">No records</td></tr>";
+  }
+}
+function input(name,label,value="",options=null,multi=false){const v=escapeHtml(value);return "<div class=\"field\"><label>"+escapeHtml(label)+"</label>"+(options?"<select name=\""+name+"\" required>"+options.map(o=>"<option value=\""+escapeHtml(o.value)+"\" "+(String(o.value)==String(value)?"selected":"")+">"+escapeHtml(o.label)+"</option>").join("")+"</select>":multi?"<textarea name=\""+name+"\" rows=\"4\" required>"+v+"</textarea>":"<input name=\""+name+"\" value=\""+v+"\" required>")+"</div>"}
+function edit(key,id=null){const item=state.items[key].find(x=>String(itemId(x))===String(id));state.edit={key,id:id?String(id):null};$("#dialogTitle").textContent=(item?"Edit ":"Add ")+defs[key].name;let html="";
+  if(key==="countries")html=input("Code","Country code",fieldValue(item,"Code"))+input("Title","Country name",fieldValue(item,"Title"));
+  if(key==="cities")html=input("Title","City",fieldValue(item,"Title"))+input("CountryCode","Country",fieldValue(item,"CountryCode"),state.items.countries.map(x=>({value:fieldValue(x,"Code"),label:fieldValue(x,"Title")})).sort((a,b)=>a.label.localeCompare(b.label)));
+  if(key==="comments")html=input("CityItemId","City",fieldValue(item,"CityItemId"),state.items.cities.map(x=>({value:itemId(x),label:fieldValue(x,"Title")+" · "+country(fieldValue(x,"CountryCode"))})))+input("Title","Title",fieldValue(item,"Title"))+input("Body","Comment",fieldValue(item,"Body"),null,true)+input("AuthorName","Author",fieldValue(item,"AuthorName")||"Anonymous");
+  $("#inputs").innerHTML=html;$("#dialog").showModal();
+}
+async function save(event){event.preventDefault();const {key,id}=state.edit;const values=Object.fromEntries(new FormData($("#editForm")));if(key==="countries"){values.Code=(values.Code||"").toUpperCase();if(!/^[A-Z]{2}$/.test(values.Code)){note("Country code must be 2 letters",true);return}}
+  try{
+    let savedId=id;
+    if(hasSDK()){
+      const saved=id?await window.IntranetApp.lists.updateItem(key,id,values):await window.IntranetApp.lists.createItem(key,values);
+      savedId=saved?.id||saved?.Id||id;
+      if(savedId)await window.IntranetApp.lists.publishItem(key,savedId);
+    }else{
+      await discoverDirect();
+      const listId=state.ids[key];
+      if(!listId)throw Error("The "+defs[key].name+" list was not found.");
+      if(id){
+        await api("/api/v1/lists/"+encodeURIComponent(listId)+"/items/"+encodeURIComponent(id),{method:"PUT",body:{fieldValues:values,localeValuesJson:"{}",changeNote:"Updated by HTML application"}});
+        savedId=id;
+      }else{
+        const created=await api("/api/v1/lists/"+encodeURIComponent(listId)+"/items",{method:"POST",body:{fieldValues:values,localeValuesJson:"{}",changeNote:"Created by HTML application"}});
+        savedId=created?.data?.id||created?.data?.Id;
+      }
+      if(savedId)await api("/api/v1/lists/"+encodeURIComponent(listId)+"/items/"+encodeURIComponent(savedId)+"/publish",{method:"POST"});
+    }
+    $("#dialog").close();await refresh();note("Saved")
+  }
+  catch(error){note(error.message||String(error),true)}
+}
+async function remove(key,id){if(!confirm("Delete this record?"))return;try{
+  if(hasSDK())await window.IntranetApp.lists.deleteItem(key,id);
+  else{await discoverDirect();await api("/api/v1/lists/"+encodeURIComponent(state.ids[key])+"/items/"+encodeURIComponent(id),{method:"DELETE"})}
+  await refresh();note("Deleted")
+}catch(error){note(error.message||String(error),true)}}
+async function seed(){
+  try{await refresh();let countries=0,cities=0;
+    for(const [code,title] of COUNTRIES){if(state.items.countries.some(x=>String(fieldValue(x,"Code")).toUpperCase()===code))continue;
+      if(hasSDK()){const created=await window.IntranetApp.lists.createItem("countries",{Code:code,Title:title});await window.IntranetApp.lists.publishItem("countries",created.id||created.Id||itemId(created))}
+      else{await discoverDirect();const created=await api("/api/v1/lists/"+encodeURIComponent(state.ids.countries)+"/items",{method:"POST",body:{fieldValues:{Code:code,Title:title},localeValuesJson:"{}",changeNote:"Seeded by HTML application"}});const id=created?.data?.id||created?.data?.Id;if(id)await api("/api/v1/lists/"+encodeURIComponent(state.ids.countries)+"/items/"+encodeURIComponent(id)+"/publish",{method:"POST"})}
+      countries++
+    }
+    await refresh();
+    for(const [title,countryCode] of CITIES){if(state.items.cities.some(x=>String(fieldValue(x,"Title")).toLowerCase()===title.toLowerCase()&&fieldValue(x,"CountryCode")===countryCode))continue;
+      if(hasSDK()){const created=await window.IntranetApp.lists.createItem("cities",{Title:title,CountryCode:countryCode});await window.IntranetApp.lists.publishItem("cities",created.id||created.Id||itemId(created))}
+      else{await discoverDirect();const created=await api("/api/v1/lists/"+encodeURIComponent(state.ids.cities)+"/items",{method:"POST",body:{fieldValues:{Title:title,CountryCode:countryCode},localeValuesJson:"{}",changeNote:"Seeded by HTML application"}});const id=created?.data?.id||created?.data?.Id;if(id)await api("/api/v1/lists/"+encodeURIComponent(state.ids.cities)+"/items/"+encodeURIComponent(id)+"/publish",{method:"POST"})}
+      cities++
+    }
+    await refresh();note("Added "+countries+" countries and "+cities+" cities.")
+  }catch(error){note(error.message||String(error),true)}
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.tab)));
+document.querySelectorAll(".search").forEach(x=>x.addEventListener("input",render));
+document.querySelectorAll(".add").forEach(x=>x.addEventListener("click",()=>edit(x.closest("section").id)));
+document.querySelector("main").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;b.dataset.act==="edit"?edit(b.dataset.key,b.dataset.id):remove(b.dataset.key,b.dataset.id)});
+$("#editForm").addEventListener("submit",save);$("#cancel").addEventListener("click",()=>$("#dialog").close());
+$("#refresh").addEventListener("click",()=>refresh().catch(e=>note(e.message,true)));$("#seed").addEventListener("click",seed);
+if(location.origin==="null"||location.protocol==="file:"){
+  note("This HTML is not served by HTTPS. Open it from https://localhost through a library preview or mount.",true);
+}else{
+  refresh().catch(e=>note(e.message,true));
+}
+</script>
+</body>
+</html>

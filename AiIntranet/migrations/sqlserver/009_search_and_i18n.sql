@@ -1,0 +1,2 @@
+IF OBJECT_ID(N'SearchDocuments', N'U') IS NULL CREATE TABLE [SearchDocuments] ([Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, [SiteId] UNIQUEIDENTIFIER NOT NULL, [PayloadJson] NVARCHAR(MAX) NOT NULL, [UpdatedUtc] DATETIMEOFFSET NOT NULL);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SearchDocuments_SiteId_UpdatedUtc') CREATE INDEX [IX_SearchDocuments_SiteId_UpdatedUtc] ON [SearchDocuments] ([SiteId], [UpdatedUtc]);

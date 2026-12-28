@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS SecurableObjects (Id CHAR(36) NOT NULL PRIMARY KEY, ObjectType INT NOT NULL, ParentId CHAR(36) NULL, SiteId CHAR(36) NOT NULL, HasUniquePermissions BOOLEAN NOT NULL, INDEX IX_SecurableObjects_ParentId (ParentId));

@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intranet Platform - Technical Requirements and Solution Design</title>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #5d6678;
+      --line: #dfe4ec;
+      --soft: #f5f7fb;
+      --brand: #3157d5;
+      --brand-soft: #edf1ff;
+      --good: #176b45;
+      --warning: #875600;
+      --danger: #9a2d2d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #fff;
+      font-family: Arial, "Segoe UI", sans-serif;
+      line-height: 1.42;
+    }
+
+    .page { max-width: 1180px; margin: 0 auto; padding: 32px 36px 64px; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1180px);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .section-nav {
+      position: sticky;
+      top: 16px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      padding: 14px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 4px 14px rgba(23, 32, 51, 0.06);
+    }
+
+    .section-nav strong { display: block; margin-bottom: 8px; font-size: 13px; }
+    .section-nav ul { margin: 0; padding: 0; list-style: none; }
+    .section-nav li { margin: 2px 0; }
+    .section-nav a {
+      display: block;
+      padding: 5px 7px;
+      border-radius: 5px;
+      color: #44506a;
+      font-size: 12px;
+      line-height: 1.25;
+      text-decoration: none;
+    }
+    .section-nav a:hover, .section-nav a:focus {
+      color: var(--brand);
+      background: var(--brand-soft);
+      outline: none;
+    }
+
+    .content { min-width: 0; }
+
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid var(--ink);
+    }
+
+    h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.15; }
+    h2 { margin: 30px 0 12px; padding-bottom: 7px; border-bottom: 1px solid var(--line); font-size: 20px; }
+    h3 { margin: 16px 0 8px; font-size: 15px; }
+    p { margin: 6px 0 12px; }
+
+    .subtitle { color: var(--muted); font-size: 15px; }
+    .meta { min-width: 210px; color: var(--muted); font-size: 13px; text-align: right; }
+    section { scroll-margin-top: 16px; }
+
+    .table-wrap { width: 100%; overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 1px solid var(--line);
+      font-size: 14px;
+    }
+
+    th {
+      padding: 10px 12px;
+      color: #fff;
+      background: var(--ink);
+      border-right: 1px solid #39445a;
+      text-align: left;
+    }
+    th:last-child { border-right: 0; }
+    td {
+      padding: 9px 12px;
+      border-top: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      vertical-align: top;
+    }
+    td:last-child { border-right: 0; }
+    tbody tr:nth-child(even) { background: #fafbfd; }
+    .id-col { width: 14%; }
+    .status-col { width: 16%; }
+
+    ul { margin: 0; padding-left: 18px; }
+    li { margin: 3px 0; }
+
+    .must { color: var(--danger); font-weight: 700; }
+    .should { color: var(--warning); font-weight: 700; }
+
+    .note {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border-left: 4px solid var(--brand);
+      background: var(--brand-soft);
+      color: #303a55;
+    }
+
+    .diagram {
+      margin: 14px 0 18px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfe;
+      overflow-x: auto;
+    }
+
+    .diagram-title {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .flow {
+      min-width: 820px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .box {
+      min-height: 88px;
+      padding: 12px;
+      border: 2px solid #9aa7bf;
+      border-radius: 8px;
+      background: #fff;
+      text-align: center;
+      font-size: 13px;
+    }
+
+    .box strong { display: block; margin-bottom: 5px; color: var(--ink); }
+    .box.people { border-color: #4d67a7; background: #eef3ff; }
+    .box.system { border-color: #3157d5; background: #edf1ff; }
+    .box.data { border-color: #176b45; background: #edf8f2; }
+    .box.external { border-color: #875600; background: #fff7e8; }
+
+    .arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #6d7689;
+      font-size: 20px;
+    }
+
+    .container-grid {
+      min-width: 860px;
+      display: grid;
+      grid-template-columns: 150px repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .container-grid .box { min-height: 74px; }
+
+    .footer {
+      margin-top: 30px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    code {
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: #eef1f6;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+    }
+
+    @media (max-width: 760px) {
+      .page { padding: 20px 16px 40px; }
+      .layout { display: block; }
+      .section-nav { position: relative; top: 0; max-height: none; margin-bottom: 20px; }
+      header { grid-template-columns: 1fr; }
+      .meta { text-align: left; }
+      h1 { font-size: 24px; }
+      table { font-size: 13px; }
+    }
+
+    @media print {
+      .page { max-width: none; padding: 0; }
+      .layout { display: block; }
+      .section-nav { display: none; }
+      tr, h2, h3 { break-inside: avoid; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="layout">
+      <nav class="section-nav" aria-label="Technical sections">
+        <strong>Contents</strong>
+        <ul>
+          <li><a href="#td-1">1. Purpose and Scope</a></li>
+          <li><a href="#td-2">2. Architecture Principles</a></li>
+          <li><a href="#td-3">3. C4 System Context</a></li>
+          <li><a href="#td-4">4. C4 Containers</a></li>
+          <li><a href="#td-5">5. Component Design</a></li>
+          <li><a href="#td-6">6. Data and Storage</a></li>
+          <li><a href="#td-7">7. Security Architecture</a></li>
+          <li><a href="#td-8">8. Integration Architecture</a></li>
+          <li><a href="#td-9">9. AI Architecture</a></li>
+          <li><a href="#td-10">10. Email and Jobs</a></li>
+          <li><a href="#td-11">11. Deployment</a></li>
+          <li><a href="#td-12">12. Observability</a></li>
+          <li><a href="#td-13">13. Technical Requirements</a></li>
+          <li><a href="#td-14">14. Data Contracts</a></li>
+          <li><a href="#td-15">15. Quality and Testing</a></li>
+          <li><a href="#td-16">16. Delivery Phases</a></li>
+          <li><a href="#td-17">17. Open Decisions</a></li>
+          <li><a href="#td-18">18. Solution Code Structure</a></li>
+        </ul>
+      </nav>
+
+      <div class="content">
+        <header>
+          <div>
+            <h1>Intranet Platform - Technical Requirements and Solution Design</h1>
+            <p class="subtitle">ASP.NET Core hybrid CMS (headed Vue.js portal + headless REST APIs), zero Node/npm, in-process/optional workers, Docker, database abstraction, governed outbound connectors, and SharePoint-lite capabilities.</p>
+          </div>
+          <div class="meta">
+            <div><strong>Document type</strong> Solution Design</div>
+            <div><strong>Version</strong> 1.0</div>
+            <div><strong>Status</strong> Draft</div>
+            <div><strong>Prepared</strong> 19 December 2026</div>
+          </div>
+        </header>
+
+        <section id="td-1">
+          <h2>1. Purpose and Scope</h2>
+          <p>This document defines the implementation architecture and technical acceptance baseline for the hybrid CMS (headed and headless) intranet platform. It complements the functional requirements document and translates business capabilities into deployable services, data models, APIs, security boundaries, and operations.</p>
+          <p>Baseline technology: .NET Core/ASP.NET Core (with in-process hosted workers by default), pure Vue.js with vendored static JS/CSS assets (no Node.js/npm build tools), Docker, headless + headed REST APIs with Swagger/OpenAPI, SignalR, Dapper, SQL migration tooling, SMTP, Vault-compatible secrets, content webhooks, outbound REST/OData/GraphQL connectors, and selectable MySQL, SQL Server, PostgreSQL, or SQLite providers.</p>
+        </section>
+
+        <section id="td-2">
+          <h2>2. Architecture Principles</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">ID</th><th>Principle</th><th class="status-col">Decision</th></tr></thead>
+              <tbody>
+                <tr><td>AP-01</td><td><ul><li>Use a modular monolith hosting web endpoints and background workers inside <code>Intranet.Web</code> by default so deployment stays simple and SQLite/database lock contention is avoided.</li><li>Support an optional dedicated worker host profile and extract services only when independent scaling, isolation, or trust boundaries justify it.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>AP-02</td><td><ul><li>Keep headed UI HTTP endpoints, headless delivery APIs, SignalR, jobs, and background mail processing on the same authorization, draft/preview visibility, and domain rules.</li><li>Never let presentation code contain authorization or tenant rules.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>AP-03</td><td><ul><li>Separate core-platform entities from dynamic list schemas and BLOB content.</li><li>Use EF Core or another migration-aware model for stable platform entities when it improves consistency.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>AP-04</td><td><ul><li>Use Dapper for dynamic list/library queries and high-control reporting and data operations.</li><li>Parameterize values, whitelist dynamic identifiers before SQL execution, and resolve lookups server-side in .NET via batched queries whenever database joins are unavailable or span separate content databases.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>AP-05</td><td><ul><li>Expose versioned REST resources and Swagger/OpenAPI contracts.</li><li>Keep provider-specific behavior behind interfaces and adapter implementations.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>AP-06</td><td><ul><li>Store secrets outside code and ordinary configuration files.</li><li>Use correlation IDs, structured logs, database error records, and least-privilege access throughout.</li></ul></td><td><span class="must">MUST</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-3">
+          <h2>3. C4 System Context</h2>
+          <div class="diagram">
+            <p class="diagram-title">Level 1 - System context</p>
+            <div class="flow">
+              <div class="box people"><strong>Users</strong>Business, owners, administrators</div>
+              <div class="arrow" aria-hidden="true">&#8594;</div>
+              <div class="box system"><strong>Intranet Platform</strong>Sites, lists, libraries, apps, AI, jobs</div>
+              <div class="arrow" aria-hidden="true">&#8594;</div>
+              <div class="box external"><strong>External Systems</strong>Identity, SMTP, AI, connectors, Vault</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Actor/System</th><th>Interaction</th><th class="status-col">Trust Boundary</th></tr></thead>
+              <tbody>
+                <tr><td>Browser users</td><td>Use pure Vue.js UI, REST APIs, SignalR, WebDAV/Explorer-compatible clients, and downloadable templates/mockups.</td><td>User/Internet</td></tr>
+                <tr><td>Identity providers</td><td>Authenticate users through ASP.NET Core OpenID Connect/OAuth 2.0, SAML 2.0, cross-platform LDAP/LDAPS, or Active Directory.</td><td>External IdP</td></tr>
+                <tr><td>SMTP systems</td><td>Send notifications and deliver inbound email to the mail gateway or IMAP processor.</td><td>External mail</td></tr>
+                <tr><td>AI and external apps</td><td>Receive approved AI prompts or serve outbound REST/OData/GraphQL connector queries and webhooks outside the platform.</td><td>External SaaS/API</td></tr>
+                <tr><td>Vault and search</td><td>Supply secrets and index/return authorized content through isolated integrations.</td><td>Platform infrastructure</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-4">
+          <h2>4. C4 Containers</h2>
+          <div class="diagram">
+            <p class="diagram-title">Level 2 - Containers</p>
+            <div class="container-grid">
+              <div class="box people"><strong>Clients</strong>Browser, Swagger, Explorer/WebDAV</div>
+              <div class="box system"><strong>ASP.NET Core Host</strong>Web UI, REST, SignalR, In-Process Workers</div>
+              <div class="box system"><strong>Optional Worker Host</strong>Scale-out jobs/mail (Dedicated mode)</div>
+              <div class="box system"><strong>Search &amp; AV</strong>Indexes, extraction, malware scan</div>
+              <div class="box data"><strong>Content Databases</strong>Core &amp; site data; chunked BLOBs</div>
+              <div class="box external"><strong>Vault</strong>Secrets and service credentials</div>
+              <div class="box external"><strong>Identity</strong>Entra, OIDC, LDAP/AD, Google</div>
+              <div class="box external"><strong>SMTP</strong>Outbound and inbound mail</div>
+              <div class="box external"><strong>AI &amp; Outbound APIs</strong>LLMs and external GraphQL/REST/OData</div>
+              <div class="box external"><strong>Sandbox</strong>Optional isolated custom-job execution</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Container</th><th>Responsibility</th><th class="status-col">Technology</th></tr></thead>
+              <tbody>
+                <tr><td>Web + Worker Host</td><td>Authentication, REST resources, authorization, Swagger, file operations, templates, SignalR, WebDAV/Explorer endpoints, and default in-process background workers (cron, mail, retention, indexing, webhooks).</td><td>ASP.NET Core</td></tr>
+                <tr><td>Optional Dedicated Worker</td><td>Optional separate worker container for horizontal scale-out on server databases using distributed locks (disabled/not needed when running in-process or on SQLite).</td><td>.NET hosted service</td></tr>
+                <tr><td>Browser SPA</td><td>Administrative UI, list/library studios, chat, sandboxed custom applications, and single-file exported local mockups without Node.js/npm build tooling.</td><td>Pure Vue.js + static JS/CSS</td></tr>
+                <tr><td>Database</td><td>Core metadata, dynamic list tables, permissions, versions, audits, DataProtection keys, mail state, jobs, templates, and chunked BLOBs.</td><td>Four providers</td></tr>
+                <tr><td>Search &amp; AV services</td><td>Full-text metadata/content indexing with permission-trimmed retrieval, plus ClamAV/ICAP upload &amp; attachment scanning hook.</td><td>Replaceable adapters</td></tr>
+                <tr><td>Sandbox</td><td>Optional administrator-enabled execution environment for approved scheduled activity with no implicit secrets or network access.</td><td>Container/process isolation</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-5">
+          <h2>5. Component Design</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Component</th><th>Responsibilities</th><th class="status-col">Dependencies</th></tr></thead>
+              <tbody>
+                <tr><td>Identity service</td><td>Token validation, account mapping, MFA/conditional access integration, claims, and deactivation.</td><td>ASP.NET Core auth</td></tr>
+                <tr><td>Authorization service</td><td>Policies, permissions, inheritance, group resolution, elevation, cross-site grants, and action checks.</td><td>Identity, repositories</td></tr>
+                <tr><td>Site service</td><td>Site collections, subsites, templates, default groups, database placement, and alternate access mappings.</td><td>Database, authorization</td></tr>
+                <tr><td>Dynamic list service</td><td>Table metadata, full CMS/headless field catalog (text, rich text/Markdown, number/currency, boolean, date/time, choice, lookup, people/group, URL, slug, taxonomy, media ref, JSON blocks, computed), major/minor version history (<code>Draft</code>/<code>In Review</code>/<code>Published</code>/<code>Scheduled</code>/<code>Archived</code>), publish preview, views, CRUD, batched .NET lookup resolution, concurrency, and quotas.</td><td>Dapper, migration service</td></tr>
+                <tr><td>Library service</td><td>Chunked BLOB uploads, major/minor versions with draft/publish/preview isolation, restore/diff, WebDAV/Explorer operations with scoped PAT auth, malware hooks, retention, range video streaming, and lazy-download fallback.</td><td>Database, search, AV, media worker</td></tr>
+                <tr><td>Template service</td><td>Package creation/import/export, validation, with/without-content modes, and secrets exclusion.</td><td>Archive, schemas</td></tr>
+                <tr><td>Search service</td><td>Index dispatch, text extraction, incremental indexing, permission trimming, and health reporting.</td><td>Queue, search adapter</td></tr>
+                <tr><td>Job service</td><td>Schedules, retries, cancellation, in-process execution + SQLite write gating by default, DB distributed locking for scale-out, email prompts, list changes, and sandbox invocation.</td><td>In-process / optional hosted workers</td></tr>
+                <tr><td>AI service</td><td>Provider selection, prompt assembly, skill context, quotas, policies, sandboxed app validation, single-file offline export, and audit.</td><td>Skills, APIs, Vault</td></tr>
+                <tr><td>Connector service</td><td>Outbound-only REST, OData, and GraphQL external integration clients, scoped Content Webhooks (<code>content.*</code>, <code>media.*</code>, <code>schema.*</code>) with HMAC signatures, pagination, mapping, retry, SSRF protection, and credential management.</td><td>HTTP clients, Vault</td></tr>
+                <tr><td>Mail service</td><td>SMTP delivery, queue, inbound polling, parsing, routing, duplicate detection, and list insertion.</td><td>SMTP, mail gateway</td></tr>
+                <tr><td>Error service</td><td>Safe browser responses, correlation IDs, database error records, call-stack classification, and review.</td><td>Logging, database</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-6">
+          <h2>6. Data and Storage</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Area</th><th>Design</th><th class="status-col">Constraint</th></tr></thead>
+              <tbody>
+                <tr><td>Core database</td><td>Stores stable entities such as users, sites, permissions, templates, custom applications, skill Markdown, translations, connector configuration, schedules, DataProtection keys, database-managed account metadata, mail state, and audits.</td><td>Provider-neutral</td></tr>
+                <tr><td>Database portability</td><td>All user content, application source, generated assets, configuration, metadata, permissions, DataProtection keys, and file BLOBs shall be recoverable from database-managed state after mounting on another compatible instance (excluding immutable static frontend vendor files packaged in the app image).</td><td>No mutable server-file dependency</td></tr>
+                <tr><td>Custom application storage</td><td>HTML, CSS, JavaScript, application manifests, Markdown context, assets, and version history shall be stored in database-managed library or application records rather than server application directories.</td><td>Database-backed</td></tr>
+                <tr><td>Dynamic lists</td><td>Stores list definitions, all CMS/headless field types, item major/minor version history (separating live <code>Published</code> pointers from <code>Draft</code>/<code>In Review</code> revisions for safe preview), and generated tables or metadata records using safe identifier mapping. Cross-table and cross-DB lookups are hydrated server-side in .NET via batched <code>IN</code> queries (with optional display-value cache or ID pre-filtering for sort/filter).</td><td>Whitelisted SQL + .NET lookup join</td></tr>
+                <tr><td>Libraries</td><td>Stores file metadata, major/minor draft and published revisions, and chunked BLOB segments (<code>FileChunks</code>) in database-managed storage so range streaming stays memory-bounded within DB limits; published and historical revisions remain immutable until deleted by policy.</td><td>Transactional &amp; chunked</td></tr>
+                <tr><td>Data access &amp; SQLite</td><td>Core entities may use EF Core/migrations or repositories; dynamic/reporting operations use Dapper. SQLite runs with WAL mode, busy timeout, and in-process write serialization from the combined web/worker host.</td><td>Hybrid</td></tr>
+                <tr><td>Migrations</td><td>Each provider has migration scripts and startup validation. Dynamic schema changes run through the migration service.</td><td>Backward-compatible</td></tr>
+                <tr><td>Transactions</td><td>Related item, metadata, version, draft/publish transition, outbox content-webhook event, audit, quota, and mail state changes use transactions or outbox-style coordination.</td><td>Atomic where possible</td></tr>
+                <tr><td>Concurrency</td><td>Items use row-version or optimistic-concurrency tokens; libraries use version identifiers and conflict responses.</td><td>409 on conflict</td></tr>
+                <tr><td>Retention</td><td>Policies act through scheduled retention jobs with soft-delete, legal-hold, and audit stages.</td><td>Admin-controlled</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note"><strong>Dynamic SQL rule:</strong> only values are parameterized with Dapper. Table and column identifiers are generated from registered metadata and validated against a strict identifier allowlist before query execution.</div>
+        </section>
+
+        <section id="td-7">
+          <h2>7. Security Architecture</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Control</th><th>Implementation</th><th class="status-col">Enforcement</th></tr></thead>
+              <tbody>
+                <tr><td>Authentication</td><td>ASP.NET Core Identity &amp; authentication with OIDC/OAuth 2.0, SAML 2.0, cross-platform LDAP/AD adapters, session policy, DB-persisted DataProtection keys, scoped PATs for Explorer/WebDAV clients, and secure cookies/tokens.</td><td>Every API route</td></tr>
+                <tr><td>Authorization</td><td>Central policy and permission service; claims include identity, groups, site membership, and scoped actions (<code>Service Super Access</code> remains bound to site scope and never bypasses cross-site grants; unpublished <code>Draft</code>/<code>In Review</code> versions remain hidden from <code>Read</code> users unless authorized for preview).</td><td>Server-side</td></tr>
+                <tr><td>Permissions</td><td>Inheritance with explicit breaks, item/list/library/site scopes, and read/member/owner/service-super-access defaults.</td><td>Data and API</td></tr>
+                <tr><td>Secrets &amp; credential rotation</td><td>Vault-compatible secret provider (plus DB envelope fallback) supporting automated and on-demand zero-downtime dual-slot / dynamic-lease credential rotation for database-managed accounts, least-privilege DB roles, grace-period pool refresh, secret redaction, and rotation audits.</td><td>Configuration &amp; DB boundary</td></tr>
+                <tr><td>Cross-site access</td><td>Approved grant records, scoped service accounts, expiration, and elevation review.</td><td>Policy gateway</td></tr>
+                <tr><td>Uploads</td><td>Extension blacklist, MIME validation, size limits, chunked BLOB streaming, malware hook, and extension-independent storage.</td><td>Library service</td></tr>
+                <tr><td>Browser safety</td><td>Output encoding, CSP, sanitized rich text, secure cookies, CSRF protection, isolated <code>&lt;iframe sandbox="allow-scripts"&gt;</code> + <code>postMessage</code> bridge for AI/custom apps, and generic external errors.</td><td>Middleware &amp; sandbox</td></tr>
+                <tr><td>Audit</td><td>Actor, action, target, scope, result, correlation ID, source IP, and timestamp retained in audit storage.</td><td>Cross-cutting</td></tr>
+                <tr><td>Error handling</td><td>Generic unauthenticated response; database call-stack and classified diagnostic records for authorized administrators.</td><td>Exception middleware</td></tr>
+                <tr><td>External exposure</td><td>Only the reverse-proxy-routed web application and explicitly published REST (Swagger) headed/headless endpoints (with configurable per-site CORS), WebDAV/Explorer, SignalR, and inbound/outbound webhook endpoints shall be public.</td><td>Network perimeter</td></tr>
+                <tr><td>Private services</td><td>Database, search, Vault, optional dedicated workers, scheduler, mail processor, AI/outbound connector adapters (with SSRF IP/host blocks), sandbox, and administrative infrastructure shall have no public routes or direct browser exposure.</td><td>Private network</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-8">
+          <h2>8. Integration Architecture</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Integration</th><th>Design</th><th class="status-col">Controls</th></tr></thead>
+              <tbody>
+                <tr><td>REST APIs</td><td>Sole public programmatic API for both the headed portal and external headless consumers across site, list, library, and admin resources using versioned ASP.NET Core endpoints with Swagger/OpenAPI, draft/preview queries (<code>?preview=true</code>), locale fallback (<code>?locale=</code>), <code>ETag</code>/cache headers, per-site CORS, DTO validation, correlation IDs, and standardized error envelopes.</td><td>Auth and quotas</td></tr>
+                <tr><td>Outbound connectors</td><td>Client-only adapters for external REST, OData, and GraphQL applications outside the platform; apply query parameterization, field mapping, SSRF filtering, and target authorization.</td><td>Quotas, SSRF, and audit</td></tr>
+                <tr><td>Content &amp; integration webhooks</td><td>Scoped subscriptions per site, list, or library emitting content lifecycle events (<code>content.draft.created</code>, <code>content.draft.updated</code>, <code>content.published</code>, <code>content.unpublished</code>, <code>content.archived</code>, <code>content.deleted</code>, <code>media.updated</code>, <code>schema.updated</code>) plus inbound external webhooks; signed HMAC payloads, replay protection, idempotency keys, dead-letter storage, and retries.</td><td>Connector &amp; ACL policy</td></tr>
+                <tr><td>WebDAV / Explorer</td><td>ASP.NET Core WebDAV or approved Explorer-compatible file endpoint supporting HTTPS scoped PAT credentials for desktop mounting.</td><td>Auth and item ACLs</td></tr>
+                <tr><td>SMTP</td><td>Outbound MailKit or equivalent queue; inbound mail gateway or IMAP worker; MIME parsing and duplicate detection.</td><td>Vault, limits, sanitize</td></tr>
+                <tr><td>Search</td><td>Replaceable index adapter publishes batched document updates and permission-trimmed query results.</td><td>Incremental and full rebuild</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-9">
+          <h2>9. AI Architecture</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Stage</th><th>Technical Flow</th><th class="status-col">Control</th></tr></thead>
+              <tbody>
+                <tr><td>Context selection</td><td>Load published organization, site, subsite, and application skill Markdown plus user's approved accessible APIs.</td><td>Skill approval</td></tr>
+                <tr><td>Prompt assembly</td><td>Apply prompt-injection defenses, context limits, data minimization, locale, and provider configuration.</td><td>Server-side</td></tr>
+                <tr><td>Provider call</td><td>Route through registered ASP.NET Core HTTP clients and provider adapters with timeout, retry, and secret injection.</td><td>Vault credential</td></tr>
+                <tr><td>Generation validation</td><td>Validate requested API operations, HTML/JavaScript, file paths, permissions, quotas, and prohibited capabilities.</td><td>Policy engine</td></tr>
+                <tr><td>Preview and publish</td><td>Store draft in a library, execute inside an isolated sandboxed iframe via scoped <code>postMessage</code> REST proxy (never direct cookie/storage access), require approved publishing, and update Markdown context.</td><td>Owner/admin approval</td></tr>
+                <tr><td>Local mockup</td><td>Exclusive to exported custom AI apps (not the main intranet): package as a self-contained single-file HTML/CSS/JS bundle using <code>localStorage</code> mock data and zero server API or Node/npm dependencies.</td><td>Exported apps only</td></tr>
+                <tr><td>Consumption</td><td>Record model, tokens/requests, user, group, site, provider, quota, and outcome.</td><td>Daily/group limits</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-10">
+          <h2>10. Email and Scheduled Jobs</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Area</th><th>Design</th><th class="status-col">Requirement</th></tr></thead>
+              <tbody>
+                <tr><td>Outbound mail</td><td>Durable queue, HTML/plain-text template, attachment/library reference policy, retry and dead-letter handling.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Inbound mail</td><td>Mail gateway or IMAP worker parses MIME, validates sender, maps recipients, routes to lists/libraries, and prevents duplicates.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>List email</td><td>Map sender, recipients, subject, dates, body, headers, and attachments to list columns and associated library storage.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Scheduled jobs</td><td>Hosted job framework running in-process within <code>Intranet.Web</code> by default (preventing SQLite/DB file locks), executing scheduled publishing, retention, outbox/webhooks, indexing, mail, and credential-rotation sweeps with bounded concurrency, durable schedules, DB distributed locking, retries, and monitoring.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Business jobs</td><td>Jobs may send email, update/add list rows, and run approved prompts within a user's or service account's permissions.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Sandbox</td><td>Optional administrator-enableable container/process isolation with CPU, memory, filesystem, network, and secret restrictions.</td><td><span class="should">SHOULD</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-11">
+          <h2>11. Docker and Deployment</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Target</th><th>Deployment Unit</th><th class="status-col">Configuration</th></tr></thead>
+              <tbody>
+                <tr><td>Web + In-Process Worker</td><td>Primary ASP.NET Core container serving pure Vue.js static/vendored assets (zero Node.js runtime), REST API, Swagger, SignalR, WebDAV/Explorer routes, and default in-process background workers.</td><td>Environment variables</td></tr>
+                <tr><td>Worker (Optional)</td><td>Optional separate scale-out container (<code>Worker:Mode=Dedicated</code>) for heavy mail, jobs, retention, indexing, and webhooks on multi-connection DBs.</td><td>Secrets provider</td></tr>
+                <tr><td>Database</td><td>Container or managed service selected by deployment profile.</td><td>One provider per database</td></tr>
+                <tr><td>Search &amp; AV</td><td>Container or managed search engine plus optional ClamAV/ICAP scanner behind replaceable adapters.</td><td>Health and queue config</td></tr>
+                <tr><td>Reverse proxy</td><td>Terminates HTTPS, routes alternate access mappings, enforces headers, and forwards correlation IDs.</td><td>TLS and host rules</td></tr>
+                <tr><td>Sandbox</td><td>Ephemeral container/process pool with no direct database or secret access unless explicitly granted.</td><td>Resource and network policy</td></tr>
+                <tr><td>Backup</td><td>Database-managed snapshots plus template/archive and audit backup procedure.</td><td>Tested restore</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-12">
+          <h2>12. Observability and Operations</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Capability</th><th>Implementation</th><th class="status-col">Retention</th></tr></thead>
+              <tbody>
+                <tr><td>Structured logging</td><td>ASP.NET Core logging with correlation, user, site, operation, provider, and outcome fields.</td><td>Secret-redacted</td></tr>
+                <tr><td>Metrics</td><td>Request, queue, job, mail, search, DB, AI, upload, SignalR, and sandbox metrics.</td><td>Operational profile</td></tr>
+                <tr><td>Tracing</td><td>Distributed tracing for HTTP, database, external APIs, mail, jobs, and webhooks.</td><td>Sampled</td></tr>
+                <tr><td>Health checks</td><td>Liveness, readiness, database, search, Vault, SMTP, and external-provider health endpoints.</td><td>Container orchestration</td></tr>
+                <tr><td>Error review</td><td>Database records include safe classification, call-stack fingerprint, correlation ID, and optional metadata.</td><td>Admin-only</td></tr>
+                <tr><td>Audit export</td><td>Paginated and exportable records for security, content, API, job, mail, and AI actions.</td><td>Policy-controlled</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-13">
+          <h2>13. Technical Requirements</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">ID</th><th>Requirement</th><th class="status-col">Priority</th></tr></thead>
+              <tbody>
+                <tr><td>TR-01</td><td><ul><li>The system shall use the LTS version of the .NET SDK selected for the deployment baseline.</li><li>Frontend assets shall use pure Vue.js and downloaded, version-pinned JS/CSS files in static application folders via native browser ES modules/import maps, with no Node.js or npm build pipeline.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-02</td><td><ul><li>All database access shall support cancellation, timeouts, transaction options, provider resilience, and connection pooling (plus WAL mode and serialized write gating for SQLite).</li><li>No SQL value shall be interpolated into a query string; lookups unsupported by DB joins shall be batched server-side in .NET.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-03</td><td><ul><li>The API shall use versioned REST URL or header conventions and preserve backward-compatible DTO changes where possible.</li><li>Swagger/OpenAPI shall be generated from code and validated in build/release pipelines.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-04</td><td><ul><li>Requests shall contain or receive a correlation identifier propagated to logs, workers, mail, webhooks, search, and database errors.</li><li>Authentication and authorization decisions shall occur server-side.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-05</td><td><ul><li>Files shall be streamed in chunks where possible and shall not be retained in fixed server-directory application paths.</li><li>Uploads shall enforce per-list/library quota and global provider limits.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-06</td><td><ul><li>All external HTTP calls (including outbound REST, OData, and GraphQL connectors) shall use named HTTP clients, SSRF private-IP filtering, bounded retries, timeout policies, cancellation, and status normalization.</li><li>Malformed external responses shall not reveal provider details to browser users.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-07</td><td><ul><li>Background jobs shall run in-process inside <code>Intranet.Web</code> by default to avoid DB locks and support durable state plus distributed DB locks when scaled to dedicated workers.</li><li>Dead-letter records shall be visible to authorized administrators.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-08</td><td><ul><li>Docker images shall be reproducible, minimal, non-root where supported, free of Node.js build bloat, and free of application secrets.</li><li>Container configuration shall use environment variables or the secret provider.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-09</td><td><ul><li>The platform shall stream browser-supported video formats (e.g., for learning/training systems) through ASP.NET Core HTTP <code>Range</code> requests over chunked DB BLOB storage within configured DB size and throughput limits.</li><li>Optional transcoding, thumbnails, captions, and duration metadata may run via a replaceable media worker when enabled.</li><li>When a video codec is unsupported by the browser or exceeds DB streaming limits, the UI and API shall fall back cleanly to authorized lazy download.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-10</td><td><ul><li>The externally published surface shall contain only the web application and explicitly approved REST (Swagger), WebDAV/Explorer, SignalR, and webhook routes.</li><li>Administrative ports, database ports, search ports, Vault ports, optional worker management interfaces, mail ports, AI providers, connector internals, and sandbox endpoints shall remain private and inaccessible from the public network.</li><li>Internal service-to-service requests shall require an approved network path and application/service identity; browser code shall never call or discover private endpoints.</li></ul></td><td><span class="must">MUST</span></td></tr>
+                <tr><td>TR-11</td><td><ul><li>The sandbox shall be disabled by default and shall start only when an administrator enables it.</li><li>AI chat, application creation, provider calls, list/library operations, and normal scheduled jobs shall continue when the sandbox is disabled.</li><li>A job that requires sandbox execution shall be marked unavailable or remain on its configured non-sandbox fallback only if the administrator-approved policy permits it.</li><li>The administrator shall be able to enable or disable the sandbox without rebuilding or redeploying the web application or AI services.</li></ul></td><td><span class="should">SHOULD</span></td></tr>
+                <tr><td>NFR-01</td><td><ul><li>The pure Vue.js interface shall implement responsive layouts for supported desktop, tablet, and mobile browsers (note: runtime template compilation requires either render functions or explicit SPA CSP tuning while keeping AI app iframes strict).</li><li>UI components shall support portrait and landscape modes, touch and keyboard input, narrow viewports, and 200% browser zoom without loss of core functionality.</li><li>The implementation shall use fluid grids, responsive tables or alternative views, accessible navigation, and no fixed-width primary workflows.</li></ul></td><td><span class="must">MUST</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-14">
+          <h2>14. Data Contracts</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Contract</th><th>Required Content</th><th class="status-col">Format</th></tr></thead>
+              <tbody>
+                <tr><td>REST resource</td><td>Identifier, schema version, major/minor content version, publishing status (<code>draft</code>/<code>inReview</code>/<code>published</code>/<code>scheduled</code>/<code>archived</code>), locale, <code>ETag</code>/<code>Cache-Control</code>, permissions, timestamps, and standard pagination metadata.</td><td>JSON/OpenAPI</td></tr>
+                <tr><td>Error</td><td>Stable code, safe message, correlation ID, field errors, retry guidance, and status code.</td><td>RFC problem details</td></tr>
+                <tr><td>List definition</td><td>Site scope, table mapping, full CMS/headless field catalog (text, rich text, number, boolean, date/time, choice, lookup, people/group, URL, slug, taxonomy, media ref, JSON blocks, computed), validation, views, publishing workflow settings, permissions, quotas, and retention policy.</td><td>Database + JSON</td></tr>
+                <tr><td>Library item</td><td>Metadata, BLOB reference, major/minor version, publishing status, preview eligibility, hash, MIME type, owner, permissions, and retention status.</td><td>Database + BLOB</td></tr>
+                <tr><td>Template package</td><td>Manifest, schemas, settings, optional content, applications, skill Markdown, and excluded-secrets declaration.</td><td>Signed archive</td></tr>
+                <tr><td>Content webhook</td><td>Event type (<code>content.*</code>, <code>media.*</code>, <code>schema.*</code>), site/list/library scope, resource ID/status/version, authorized payload, HMAC signature, timestamp, idempotency ID, and delivery attempt.</td><td>JSON/HTTP</td></tr>
+                <tr><td>Mail item</td><td>Message ID, sender, recipients, route, MIME metadata, mapped values, attachment references, and disposition.</td><td>Database + BLOB</td></tr>
+                <tr><td>Audit event</td><td>Actor, action, target, scope, source, correlation ID, timestamp, outcome, and sanitized details.</td><td>Database/SIEM</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-15">
+          <h2>15. Quality and Testing</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Layer</th><th>Required Verification</th><th class="status-col">Priority</th></tr></thead>
+              <tbody>
+                <tr><td>Unit</td><td>Domain, authorization, all CMS field-type validations, draft/publish/preview state rules, dynamic SQL identifier, mapping, retention, and template behavior.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Integration</td><td>REST (headed &amp; headless), database providers, dual-slot/Vault DB credential rotation, SMTP, Vault, search, SignalR, content webhooks (HMAC/retries), and identity-provider adapters.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Security</td><td>Site/permission boundaries, unpublished draft isolation, DB least-privilege &amp; credential rotation audit/grace expiry, injection, CSRF, iframe app isolation, file upload, secret exposure, elevation, and cross-site access.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Database</td><td>Migration up/down, dynamic schema changes, providers, transaction rollback, and restore consistency.</td><td><span class="must">MUST</span></td></tr>
+                <tr><td>Performance</td><td>List pagination, BLOB streaming, search, SignalR, concurrent writes, quota enforcement, and job throughput.</td><td><span class="should">SHOULD</span></td></tr>
+                <tr><td>Operations</td><td>Docker startup, health checks, restart recovery, duplicate job execution, mail retries, and dead-letter handling.</td><td><span class="must">MUST</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-16">
+          <h2>16. Delivery Phases</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Phase</th><th>Scope</th><th class="status-col">Exit Evidence</th></tr></thead>
+              <tbody>
+                <tr><td>1 - Foundation</td><td>Docker, ASP.NET Core host, Vue shell, identity, authorization, audit, database abstraction, and alternate access mappings.</td><td>Authenticated deployment</td></tr>
+                <tr><td>2 - Content</td><td>Sites, subsites, lists, libraries, versions, templates, quotas, WebDAV, and search.</td><td>End-to-end content workflow</td></tr>
+                <tr><td>3 - Collaboration</td><td>Sample team templates, news, discussions, events, tasks, projects, whiteboard, mail, and SignalR.</td><td>Business scenario tests</td></tr>
+                <tr><td>4 - Automation</td><td>Jobs, mail routing, connectors, webhooks, retention, and sandbox.</td><td>Retry and isolation tests</td></tr>
+                <tr><td>5 - AI</td><td>Skill files, approved providers, quotas, application generation, preview, local mockups, and Markdown context.</td><td>Governed app generation</td></tr>
+                <tr><td>6 - Operations</td><td>Monitoring, restore, capacity, performance, security, documentation, and hardening.</td><td>Production readiness</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-17">
+          <h2>17. Open Decisions and Assumptions</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Decision</th><th>Required Clarification</th><th class="status-col">Recommendation</th></tr></thead>
+              <tbody>
+                <tr><td>Database baseline</td><td>Which provider is required for production and whether SQLite is development-only.</td><td>Use SQL Server/PostgreSQL first</td></tr>
+                <tr><td>Search engine</td><td>Managed or containerized service, full-text extraction, and permission-trimming implementation.</td><td>Replaceable adapter</td></tr>
+                <tr><td>Job framework</td><td>In-process <code>BackgroundService</code> / Quartz.NET inside <code>Intranet.Web</code> (default to avoid SQLite/DB locks) vs. optional dedicated host for scale-out.</td><td>In-process default + DB locks</td></tr>
+                <tr><td>WebDAV / Explorer</td><td>Evaluate WebDAV middleware vs. Explorer-compatible alternative, including scoped PAT auth for SSO users.</td><td>Evaluate package + PAT auth</td></tr>
+                <tr><td>Outbound connectors</td><td>Client-side REST, OData, and GraphQL ingestion adapters (no inbound GraphQL/OData server needed).</td><td>Typed <code>HttpClient</code> adapters</td></tr>
+                <tr><td>Sandbox engine</td><td>Local Docker, container platform, or App Service/VM isolation.</td><td>Separate container pool</td></tr>
+                <tr><td>Vault deployment</td><td>Managed service or self-hosted high availability and credential engine.</td><td>Equivalent .NET provider</td></tr>
+                <tr><td>Initial AI providers</td><td>Approved vendors, regions, data-retention terms, and model allowlist.</td><td>One adapter per provider</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="td-18">
+          <h2>18. Solution Code Structure</h2>
+          <p>The solution shall separate deployable hosts from reusable libraries and test projects. This structure keeps API, UI, worker, domain, infrastructure, and sandbox concerns independently buildable while avoiding circular dependencies.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Project</th><th>Type</th><th class="status-col">Responsibility</th></tr></thead>
+              <tbody>
+                <tr><td><code>Intranet.Web</code></td><td><strong>Web project</strong></td><td>ASP.NET Core host for middleware, static zero-Node Vue.js &amp; vendored JS/CSS assets, authentication UI integration, SignalR, WebDAV/Explorer routes, Swagger hosting, and default in-process hosted workers.</td></tr>
+                <tr><td><code>Intranet.Api</code></td><td><strong>Web API library/project</strong></td><td>Versioned REST controllers or minimal APIs, OpenAPI/Swagger contracts, request validation, correlation, authorization endpoints, DTOs, and API health checks.</td></tr>
+                <tr><td><code>Intranet.Worker</code></td><td><strong>Worker library / optional host</strong></td><td>Cron, mail, retention, indexing, webhook, connector, and media background services; hosted inside <code>Intranet.Web</code> by default or run standalone in scale-out mode.</td></tr>
+                <tr><td><code>Intranet.Domain</code></td><td><strong>Class library</strong></td><td>Business entities, policies, domain services, permissions, templates, list/library definitions, quotas, and application invariants.</td></tr>
+                <tr><td><code>Intranet.Application</code></td><td><strong>Class library</strong></td><td>Use cases, commands, queries, DTO mappings, server-side .NET lookup orchestration, authorization orchestration, and application validation.</td></tr>
+                <tr><td><code>Intranet.Data</code></td><td><strong>Class library</strong></td><td>Database abstractions, Dapper repositories, EF Core entities where used, migrations, dynamic SQL identifier services, transactions, and chunked BLOB access.</td></tr>
+                <tr><td><code>Intranet.Providers</code></td><td><strong>Class library</strong></td><td>Database-provider adapters for MySQL, SQL Server, PostgreSQL, and SQLite (with WAL/write-gate), plus provider-specific SQL and migration behavior.</td></tr>
+                <tr><td><code>Intranet.Infrastructure</code></td><td><strong>Class library</strong></td><td>Vault, SMTP, search, AV hook, outbound GraphQL/OData/REST connectors, webhooks, AI providers, media, filesystem-neutral storage, and external service adapters.</td></tr>
+                <tr><td><code>Intranet.Security</code></td><td><strong>Class library</strong></td><td>Identity integration, claims, permission inheritance, cross-site grants, elevation, audit, secret redaction, and policy enforcement.</td></tr>
+                <tr><td><code>Intranet.Sandbox</code></td><td><strong>Optional worker or isolated service</strong></td><td>Administrator-enableable container/process entry point for approved custom-job execution with restricted resources, network, filesystem, and secret access. It shall not be required for normal AI or platform operation.</td></tr>
+                <tr><td><code>Intranet.Contracts</code></td><td><strong>Class library</strong></td><td>Public API DTOs, webhook contracts, mail contracts, job messages, integration events, and shared enums.</td></tr>
+                <tr><td><code>Intranet.Tests.Unit</code></td><td><strong>Test project</strong></td><td>Domain, application, authorization, SQL identifier, template, quota, mail mapping, and validation unit tests.</td></tr>
+                <tr><td><code>Intranet.Tests.Integration</code></td><td><strong>Test project</strong></td><td>REST, database, identity, SMTP, search, SignalR, Vault, webhook, and provider integration tests.</td></tr>
+                <tr><td><code>Intranet.Tests.E2E</code></td><td><strong>Test project</strong></td><td>Browser, responsive UI, API, WebDAV, media playback, custom application, and deployment workflow tests.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Dependency direction</h3>
+          <div class="diagram">
+            <p class="diagram-title">Recommended project dependencies (pointing inward)</p>
+            <div class="flow">
+              <div class="box people"><strong>Hosts</strong>Web (+ In-Process Worker), Api, Optional Worker, Sandbox</div>
+              <div class="arrow" aria-hidden="true">&#8594;</div>
+              <div class="box system"><strong>Application</strong>Use cases &amp; interfaces</div>
+              <div class="arrow" aria-hidden="true">&#8594;</div>
+              <div class="box system"><strong>Domain</strong>Core rules &amp; policies</div>
+              <div class="arrow" aria-hidden="true">&#8592;</div>
+              <div class="box data"><strong>Data &amp; Infrastructure</strong>Adapters implement Application/Domain contracts</div>
+            </div>
+          </div>
+          <div class="note"><strong>Dependency rule:</strong> <code>Domain</code> has zero infrastructure references (no ASP.NET Core, EF Core, Dapper, Vue.js, SMTP, or Vault). Both <code>Hosts</code> and <code>Data &amp; Infrastructure</code> point inward toward <code>Application</code> and <code>Domain</code>.</div>
+          <h3>Sample solution folders</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="id-col">Folder</th><th>Expected Contents</th><th class="status-col">Classification</th></tr></thead>
+              <tbody>
+                <tr><td><code>src/</code></td><td>Production source projects for hosts, domain, application, data, security, infrastructure, and providers.</td><td>Source</td></tr>
+                <tr><td><code>src/Intranet.Web/wwwroot/</code></td><td>Pure Vue.js ES modules, downloaded version-pinned JS/CSS libraries in vendor folders, responsive styles, translations, and static assets served directly without Node.js or npm build tools.</td><td>Web</td></tr>
+                <tr><td><code>migrations/</code></td><td>Database-provider migration scripts, dynamic-schema migration definitions, and migration validation artifacts.</td><td>Data</td></tr>
+                <tr><td><code>docker/</code></td><td>Dockerfiles, compose profiles, container health configuration, and sandbox resource policies.</td><td>Deployment</td></tr>
+                <tr><td><code>tests/</code></td><td>Unit, integration, provider, browser, and end-to-end test projects.</td><td>Test</td></tr>
+                <tr><td><code>docs/</code></td><td>Functional requirements, solution design, API documentation, runbooks, data dictionary, and threat model.</td><td>Documentation</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p class="note"><strong>Priority definition:</strong> <span class="must">MUST</span> indicates a release-critical technical requirement. <span class="should">SHOULD</span> indicates an important requirement that may be phased if explicitly approved and tracked.</p>
+
+        <footer class="footer">
+          This solution design is a technical baseline, not a detailed database schema or deployment topology. Detailed API specifications, data dictionaries, threat models, capacity estimates, and runbooks shall be produced during implementation.
+        </footer>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,2 @@
+IF OBJECT_ID(N'Subsites', N'U') IS NULL CREATE TABLE [Subsites] ([Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, [SiteCollectionId] UNIQUEIDENTIFIER NOT NULL REFERENCES [Sites]([Id]), [ParentSubsiteId] UNIQUEIDENTIFIER NULL REFERENCES [Subsites]([Id]), [PayloadJson] NVARCHAR(MAX) NOT NULL, [CreatedUtc] DATETIMEOFFSET NOT NULL);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Subsites_SiteCollectionId') CREATE INDEX [IX_Subsites_SiteCollectionId] ON [Subsites]([SiteCollectionId]);
