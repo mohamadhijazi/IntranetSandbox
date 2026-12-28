@@ -9,14 +9,16 @@ namespace Intranet.Worker;
 
 public sealed class JobActions(IUserAccountStore users, IPermissionEvaluator permissions, IPersonalAccessTokenStore tokens,
     ISiteCollectionStore sites, ISubsiteStore subsites, ICustomAppStore apps,
-    IListDefinitionStore lists, IListItemStore items, IListItemVersioningService versions,
+    ILibraryStore libraries, IListDefinitionStore lists, IListItemStore items, IListItemVersioningService versions,
     IFieldTypeValidationService validation, IMailQueueStore mail, IAiModelGateway ai,
-    IAiUsageService usage, ISkillGovernanceService skills)
+    IAiUsageService usage, ISkillGovernanceService skills, IConnectorService connectors, ISecurityGroupStore groups)
 {
-    public async Task RequirePublishedAppAsync(Guid siteId, Guid? subsiteId, Guid appId, CancellationToken ct)
+    public async Task RequirePublishedAppAsync(Guid siteId, Guid? subsiteId, Guid appId, Guid actor, CancellationToken ct)
     {
         var app = await apps.GetByIdAsync(appId, ct);
-        if (app is not { Status: "Published", PublishedHtml: not null } || app.SiteId != siteId || app.SubsiteId != subsiteId)
+        if (app is not { Status: "Published" } || app.LibraryId == null && app.PublishedHtml == null ||
+            app.SiteId != siteId || app.SubsiteId != subsiteId ||
+            !await new AppAccess(permissions, libraries).CanReadAsync(app, actor, false, ct))
             throw new KeyNotFoundException("Published app not found in this site.");
     }
 
@@ -42,20 +44,21 @@ public sealed class JobActions(IUserAccountStore users, IPermissionEvaluator per
                 throw new UnauthorizedAccessException("Job owner lacks the required permission.");
         }
         await Require(site.Id, PermissionMask.None);
-        var ancestors = new HashSet<Guid>();
+        var ancestors = new List<Guid>();
         if (job.SubsiteId.HasValue)
         {
             var children = await subsites.GetBySiteAsync(site.Id, ct);
             for (var current = job.SubsiteId; current.HasValue;)
             {
                 var child = children.FirstOrDefault(s => s.Id == current && s.SiteCollectionId == site.Id);
-                if (child is null || !ancestors.Add(child.Id)) throw new KeyNotFoundException("Invalid subsite path.");
+                if (child is null || ancestors.Contains(child.Id)) throw new KeyNotFoundException("Invalid subsite path.");
+                ancestors.Insert(0, child.Id);
                 await Require(child.Id, PermissionMask.None);
                 current = child.ParentSubsiteId;
             }
         }
         await Require(job.SubsiteId ?? site.Id, PermissionMask.Create);
-        if (job.AppId is Guid appId) await RequirePublishedAppAsync(site.Id, job.SubsiteId, appId, ct);
+        if (job.AppId is Guid appId) await RequirePublishedAppAsync(site.Id, job.SubsiteId, appId, actor, ct);
 
         switch (definition.Action)
         {
@@ -121,8 +124,7 @@ public sealed class JobActions(IUserAccountStore users, IPermissionEvaluator per
                     throw new ArgumentException("Choose a supported provider, model and prompt.");
                 if (runId is null) return "";
                 if (job.ApprovedByUserId is null) throw new UnauthorizedAccessException("Administrator approval required.");
-                var published = (await skills.GetPublishedSkillsAsync(site.Id, ct))
-                    .Where(s => s.SubsiteId is null || ancestors.Contains(s.SubsiteId.Value));
+                var published = await skills.EffectiveAsync(site.Id, ancestors, job.AppId, ct);
                 AiMessage[] messages =
                 [
                     new("system", "Follow platform security policy. Never reveal secrets or bypass site permissions. " +
@@ -140,6 +142,24 @@ public sealed class JobActions(IUserAccountStore users, IPermissionEvaluator per
                 }
                 await usage.CompleteAsync(record.Id, (reply.Length + 3L) / 4L, 0m, "Succeeded", CancellationToken.None);
                 return reply.Length > 4000 ? reply[..4000] + "…" : reply;
+            case "InvokeConnector":
+                if (definition.ConnectorId is not Guid connectorId || string.IsNullOrWhiteSpace(definition.ConnectorOperation) ||
+                    definition.ConnectorInput is not { ValueKind: JsonValueKind.Object } connectorInput ||
+                    connectorInput.GetRawText().Length > 65536)
+                    throw new ArgumentException("Choose a connector operation and provide a bounded JSON input object.");
+                var connector = await connectors.GetAsync(connectorId, ct);
+                if (connector is null || !connector.Enabled || connector.SiteId != site.Id || connector.SubsiteId != job.SubsiteId ||
+                    !connector.Operations.Any(o => o.Name == definition.ConnectorOperation))
+                    throw new KeyNotFoundException("Enabled connector operation not found at this site.");
+                if (connector.AllowedGroupIds.Length > 0 &&
+                    !(await groups.GetUserGroupIdsAsync(actor, ct)).Intersect(connector.AllowedGroupIds).Any())
+                    throw new UnauthorizedAccessException("Connector access is restricted.");
+                if (runId is null) return "";
+                if (job.ApprovedByUserId is null) throw new UnauthorizedAccessException("Administrator approval required.");
+                var connectorResult = await connectors.ExecuteAsync(connectorId, definition.ConnectorOperation,
+                    connectorInput, site.Id, job.SubsiteId, actor, ct);
+                var responseText = connectorResult.GetRawText();
+                return responseText.Length > 4000 ? responseText[..4000] + "…" : responseText;
             default:
                 throw new ArgumentException("Unknown scheduled action.");
         }

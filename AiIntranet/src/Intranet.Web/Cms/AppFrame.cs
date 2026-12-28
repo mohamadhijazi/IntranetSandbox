@@ -1,14 +1,9 @@
-using Intranet.Application.Abstractions;
-using Intranet.Domain.Enums;
-using Intranet.Infrastructure.Ai;
-using Intranet.Web.Middleware;
-
 namespace Intranet.Web.Cms;
 
 public static class AppFrame
 {
     public const string Policy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
-        "img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+        "img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
     private const string Bridge = """
         <!doctype html>
@@ -32,14 +27,22 @@ public static class AppFrame
             else request.resolve(message.result);
           });
           window.IntranetApp = {
+          catalog: () => call("catalog", []),
           lists: {
-            getItems: key => call("lists.read", [key]),
+            getItems: (key, options) => call("lists.read", [key, options]),
             createItem: (key, value) => call("lists.create", [key, value]),
             updateItem: (key, id, value) => call("lists.update", [key, id, value]),
             publishItem: (key, id) => call("lists.publish", [key, id]),
             deleteItem: (key, id) => call("lists.delete", [key, id])
           },
-            libraries: {getItems: key => call("libraries.read", [key])},
+            libraries: {
+              getItems: (key, options) => call("libraries.read", [key, options]),
+              upload: (key, file, fields = {}) => call("libraries.upload", [key, file, fields])
+            },
+            connectors: {
+              list: () => call("connectors.list", []),
+              invoke: (key, operation, input = {}) => call("connectors.invoke", [key, operation, input])
+            },
             jobs: {
               list: () => call("jobs.list", []),
               create: definition => call("jobs.create", [definition]),
@@ -56,14 +59,11 @@ public static class AppFrame
         </script>
         """;
 
-    public static async Task<IResult> RenderAsync(SiteScope scope, Guid appId, ICustomAppStore apps,
-        IPermissionEvaluator permissions, HttpContext context, CancellationToken ct)
+    public static async Task<IResult> RenderAsync(Guid appId, bool? preview, LibraryApps apps,
+        HttpContext context, CancellationToken ct)
     {
-        var app = await apps.GetByIdAsync(appId, ct);
-        if (app is null || app.SiteId != scope.Site.Id || app.SubsiteId != scope.SubsiteId) return Results.NotFound();
-        if (app.Status != "Published") await permissions.RequireAsync(scope, PermissionMask.ManageSite | PermissionMask.ViewDraftPreview, ct);
-        var markup = app.Status == "Published" ? app.PublishedHtml : app.DraftHtml;
-        if (markup is null || !GeneratedAppValidator.TryValidate(markup, out _)) return Results.NotFound();
+        var app = await apps.FindAsync(appId, ct);
+        var markup = await apps.ReadAsync(app, preview == true || app.Status != "Published", "index.html", ct);
         context.Response.Headers["Content-Security-Policy"] = Policy;
         context.Response.Headers.CacheControl = "private, no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";

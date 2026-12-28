@@ -7,7 +7,8 @@ namespace Intranet.Security;
 public sealed class SkillGovernanceService(ISkillDocumentStore store, IAuditService audit) : ISkillGovernanceService
 {
     public async Task<IReadOnlyList<SkillDocument>> GetPublishedSkillsAsync(Guid? siteId, CancellationToken ct) =>
-        (await store.GetAllAsync(ct)).Where(skill => skill.Status == SkillStatus.Published && skill.PublishedMarkdown is not null &&
+        (await store.GetAllAsync(ct)).Where(skill => !string.IsNullOrWhiteSpace(skill.PublishedMarkdown) &&
+            (skill.Status == SkillStatus.Published || skill.Status == SkillStatus.PendingApproval) &&
             (skill.Scope == SkillScope.Global || skill.SiteId == siteId)).ToArray();
 
     public async Task<SkillDocument> SaveDraftAsync(SkillDocument skill, CancellationToken ct)
@@ -21,10 +22,11 @@ public sealed class SkillGovernanceService(ISkillDocumentStore store, IAuditServ
         return skill;
     }
 
-    public async Task<SkillDocument> ApproveAsync(Guid skillId, string globalAdminId, bool isGlobalAdmin, CancellationToken ct)
+    public async Task<SkillDocument> ApproveAsync(Guid skillId, string globalAdminId, bool isGlobalAdmin, CancellationToken ct, int? version = null)
     {
         if (!isGlobalAdmin) throw new UnauthorizedAccessException("Only a Global Organization Administrator may approve governed skills.");
         var skill = await store.GetByIdAsync(skillId, ct) ?? throw new KeyNotFoundException("Skill document not found.");
+        if (version.HasValue && version != skill.Version) throw new InvalidOperationException("The skill changed. Review the latest draft.");
         skill.PublishedMarkdown = StripSecretLikeValues(skill.DraftMarkdown);
         skill.Status = SkillStatus.Published;
         skill.ApprovedByAdminId = globalAdminId;

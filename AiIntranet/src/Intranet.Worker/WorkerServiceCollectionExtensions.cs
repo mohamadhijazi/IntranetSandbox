@@ -44,6 +44,7 @@ public static class WorkerServiceCollectionExtensions
         builder.Services.AddScoped<IContentWebhookStore, ContentWebhookStore>();
         builder.Services.AddScoped<IOutboxQueueStore, OutboxQueueStore>();
         builder.Services.AddScoped<IContentWebhookDispatcher, Intranet.Infrastructure.Connectors.ContentWebhookDispatcher>();
+        builder.Services.AddScoped<IConnectorService, Intranet.Infrastructure.Connectors.ConnectorService>();
         builder.Services.AddScoped<IAiUsageService, AiUsageStore>();
         builder.Services.AddScoped<IMailQueueStore, MailQueueStore>();
         builder.Services.AddScoped<IMailDispatchService, SmtpMailDispatcher>();

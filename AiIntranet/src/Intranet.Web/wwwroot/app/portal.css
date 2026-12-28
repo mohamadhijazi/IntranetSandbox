@@ -73,6 +73,13 @@ input[type=checkbox] { width: 1.08rem; height: 1.08rem; accent-color: var(--acce
 .job-approval::backdrop { background: #112a4080; }
 .job-approval pre { max-height: 50vh; overflow: auto; background: #f5f8fa; padding: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .app-host iframe { border: 1px solid var(--border); width: 100%; min-height: 65vh; background: white; }
+.assistant-input { display: grid; min-width: 0; margin: 0; padding: 0; border: none; gap: 1rem; }
+.assistant-message { background: #f1f6fa; padding: 1rem; border-radius: .7rem; overflow-wrap: anywhere; }
+.assistant-message.user { background: #e1f6f2; }
+.assistant-code, .editor pre.page-body { max-height: 24rem; overflow: auto; overflow-wrap: anywhere; }
+.assistant-code { background: var(--nav); color: #f5fbff; padding: 1rem; border-radius: .5rem; white-space: pre-wrap; }
+.editor details summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
+.editor details details { margin-inline-start: 1rem; }
 summary { color: var(--accent); font-size: .92rem; padding-inline-start: 0; }
 details details { padding-inline-start: 1rem; }
 .data-table { font-size: .9rem; }

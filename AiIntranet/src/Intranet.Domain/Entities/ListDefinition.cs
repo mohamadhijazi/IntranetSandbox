@@ -8,6 +8,7 @@ public sealed class ListDefinition
     public string Slug { get; set; } = "";
     public required Guid ContentDatabaseId { get; init; }
     public required string Name { get; set; }
+    public string? Description { get; set; }
     public required string TableName { get; init; }
     public List<FieldDefinition> Fields { get; init; } = [];
     public int SchemaVersion { get; set; }

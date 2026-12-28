@@ -2,9 +2,9 @@ import { createApp, h, nextTick, onMounted, reactive, ref } from "/vendor/vue/vu
 
 const databases = {
   Sqlite: ["SQLite", "Local file", "intranet.db"],
-  Postgres: ["PostgreSQL", "Database server", "Host=db;Database=intranet;Username=…;Password=…"],
-  SqlServer: ["SQL Server", "Microsoft SQL Server", "Server=db;Database=intranet;User ID=…;Password=…;Encrypt=True"],
-  MySql: ["MySQL", "MySQL or MariaDB", "Server=db;Database=intranet;User ID=…;Password=…"]
+  Postgres: ["PostgreSQL", "Database server", "Host=db.example.org;Database=intranet;Username=…;Password=…;SSL Mode=VerifyFull"],
+  SqlServer: ["SQL Server", "Microsoft SQL Server", "Server=db.example.org;Database=intranet;User ID=…;Password=…;Encrypt=Mandatory;TrustServerCertificate=False"],
+  MySql: ["MySQL", "MySQL or MariaDB", "Server=db.example.org;Database=intranet;User ID=…;Password=…;SslMode=VerifyFull"]
 };
 const providers = {
   Local: "Basic authentication (local membership)",
@@ -71,7 +71,8 @@ createApp({
     function selectProvider(type) {
       auth.value = type.startsWith("configured/")
         ? { type: "Configured", scheme: type.slice("configured/".length) }
-        : { type, autoProvision: false };
+        : { type, autoProvision: type !== "Local" };
+      if (type === "Microsoft") auth.value.tenantId = "common";
       if (["Oidc", "OAuth2"].includes(type)) auth.value.requireVerifiedEmail = true;
       if (type === "Ldap") Object.assign(auth.value, { tlsMode: "Ldaps", port: 636 });
       error.value = "";
@@ -179,7 +180,8 @@ createApp({
 
       fields.push(field(a, "displayName", "Sign-in label (optional)", { required: false, maxlength: 100, placeholder: providers[a.type] }));
       if (["Microsoft", "Google", "Oidc", "OAuth2"].includes(a.type)) {
-        if (a.type === "Microsoft") fields.push(field(a, "tenantId", "Tenant ID or domain", { maxlength: 253 }, "For personal Microsoft accounts, use consumers."));
+        if (a.type === "Microsoft") fields.push(field(a, "tenantId", "Microsoft audience or tenant", { maxlength: 253 },
+          "Use common for work, school, Outlook, Hotmail, Live and Microsoft accounts using a Gmail address. Use consumers for personal accounts only. The app registration must allow the matching account types."));
         if (a.type === "OAuth2") fields.push(
           field(a, "authorizationEndpoint", "Authorization URL", { type: "url" }),
           field(a, "tokenEndpoint", "Token URL", { type: "url" }),
@@ -202,7 +204,7 @@ createApp({
             select("tls", "Transport security", { Ldaps: "LDAPS", StartTls: "StartTLS" }, a.tlsMode, mode => {
               a.tlsMode = mode; a.port = mode === "Ldaps" ? 636 : 389;
             }),
-            field(a, "port", "Port", { type: "number", min: 1, max: 65535, readonly: a.tlsMode === "Ldaps" })
+            field(a, "port", "Port", { type: "number", min: 1, max: 65535 })
           ]),
           field(a, "userDnTemplate", "Username template", { placeholder: "{0}@example.org", maxlength: 1024 }, "Use {0} once for the submitted username.")
         );

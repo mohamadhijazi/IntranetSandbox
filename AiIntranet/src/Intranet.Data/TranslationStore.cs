@@ -1,7 +1,10 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Dapper;
 using Intranet.Application.Abstractions;
 using Intranet.Domain.Entities;
+using Intranet.Domain.Enums;
 
 namespace Intranet.Data;
 
@@ -49,14 +52,16 @@ public sealed class TranslationStore(IDbConnectionFactory connections, ISqliteWr
     private async Task SaveCoreAsync(TranslationEntry entry, CancellationToken cancellationToken)
     {
         await using var connection = await connections.CreateCoreConnectionAsync(cancellationToken);
-        var id = $"{entry.SiteId?.ToString("D") ?? "global"}:{entry.Locale.ToLowerInvariant()}:{entry.Key}";
+        var key = $"{entry.SiteId?.ToString("D") ?? "global"}:{entry.Locale.ToLowerInvariant()}:{entry.Key}";
+        object id = connections.CoreProvider == DatabaseProvider.Sqlite ? key :
+            new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
         var payload = JsonSerializer.Serialize(entry, JsonOptions);
         var changed = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE Translations SET PayloadJson = @PayloadJson WHERE Id = @Id",
+            $"UPDATE Translations SET PayloadJson = {JsonParameter.Sql(connection, "@PayloadJson")} WHERE Id = @Id",
             new { Id = id, PayloadJson = payload }, cancellationToken: cancellationToken));
         if (changed == 0)
             await connection.ExecuteAsync(new CommandDefinition(
-                "INSERT INTO Translations (Id, PayloadJson, CreatedUtc) VALUES (@Id, @PayloadJson, @CreatedUtc)",
+                $"INSERT INTO Translations (Id, PayloadJson, CreatedUtc) VALUES (@Id, {JsonParameter.Sql(connection, "@PayloadJson")}, @CreatedUtc)",
                 new { Id = id, PayloadJson = payload, CreatedUtc = entry.UpdatedUtc }, cancellationToken: cancellationToken));
     }
 

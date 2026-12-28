@@ -1,6 +1,6 @@
 const jobActions = new Set(["jobs.list","jobs.create","jobs.history","jobs.run","jobs.pause","jobs.resume","jobs.cancel","jobs.retry","jobs.remove"]);
 const listActions = new Set(["lists.read","lists.create","lists.update","lists.publish","lists.delete"]);
-const permittedActions = new Set([...listActions,"libraries.read", ...jobActions]);
+const permittedActions = new Set(["catalog",...listActions,"libraries.read","libraries.upload","connectors.list","connectors.invoke", ...jobActions]);
 
 // Keep the entire definition visible even when the browser truncates native prompts.
 function confirmSchedule(app, definition) {

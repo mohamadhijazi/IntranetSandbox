@@ -10,6 +10,7 @@ AI Intranet supports two delivery modes:
    - Create HTML with the custom-app API.
    - Publish the app.
    - It runs inside an opaque sandboxed iframe.
+   - Call `window.IntranetApp.catalog()` first. It returns the resolved `site` context for the workspace that hosts the app, plus visible `lists` and `libraries`.
    - The live sandbox bridge supports reads and viewer-approved scheduled jobs.
      - `IntranetApp.lists.getItems(key)`
      - `IntranetApp.libraries.getItems(key)`
@@ -19,8 +20,85 @@ AI Intranet supports two delivery modes:
    - Serve the app from the same origin or call the intranet API through an approved integration.
    - Use the REST API directly.
    - Implement CSRF, authentication, and permissions correctly.
+   - Resolve the current site/subsite from the browser path or navigation API before choosing IDs.
 
 Do not assume sandboxed app JavaScript can call REST APIs directly. The custom-app CSP currently uses `connect-src 'none'`.
+
+## Mandatory workspace resolution
+
+HTML and JavaScript must resolve the workspace before it creates links, reads collections, or makes mutations. Never generate literal site IDs, subsite IDs, or collection keys unless the user supplied or selected them.
+
+### Hosted custom app
+
+Use the bridge as the source of truth:
+
+```js
+const catalog = await window.IntranetApp.catalog();
+const context = catalog.site;
+
+// context: { id, slug, title, subsiteId, subsiteSlug, path, apiUrl }
+if (!context?.id) {
+  throw new Error("This app is not running inside a resolvable intranet workspace.");
+}
+
+// Resolve collections by catalog slugs or IDs, never by a guessed key.
+const projects = catalog.lists.find(item => item.slug === "projects");
+const documents = catalog.libraries.find(item => item.slug === "documents");
+```
+
+The bridge is workspace-bound. Hosted app code must use `window.IntranetApp` methods and must not try to read `parent.location`, call `fetch`, `XMLHttpRequest`, WebSockets, or reconstruct a site GUID from URLs. The hosted app can resolve list and library IDs through `catalog()` and may use only the corresponding bridge methods.
+
+### Standalone HTML/JS app
+
+Standalone apps may call the REST API only when they are served on the same origin or use an approved server/integration. Resolve the browser location first, then fetch the exact site/subsite tree:
+
+```js
+async function resolveHostedContext() {
+  if (window.IntranetApp) {
+    const catalog = await window.IntranetApp.catalog();
+    if (!catalog?.site?.id) throw new Error("Workspace context is unavailable.");
+    return { kind: "hosted", ...catalog };
+  }
+
+  const parts = location.pathname.split("/").filter(Boolean);
+  const siteIndex = parts.indexOf("sites");
+  if (siteIndex < 0 || !parts[siteIndex + 1]) {
+    throw new Error("Open this app inside an intranet site.");
+  }
+
+  const siteSlug = decodeURIComponent(parts[siteIndex + 1]);
+  let apiUrl = `/api/v1/sites/by-slug/${encodeURIComponent(siteSlug)}`;
+  for (let i = siteIndex + 2; i + 1 < parts.length; i += 2) {
+    if (parts[i] !== "subsites") break;
+    apiUrl += `/subsites/${encodeURIComponent(decodeURIComponent(parts[i + 1]))}`;
+  }
+
+  const response = await fetch(`${apiUrl}/tree?preview=true`, {
+    credentials: "same-origin",
+    headers: { "Accept": "application/json" }
+  });
+  if (!response.ok) throw new Error(`Unable to resolve hosted site: ${response.status}`);
+  const context = await response.json();
+  return { kind: "standalone", site: context, lists: context.lists, libraries: context.libraries };
+}
+```
+
+Use the resolved `siteId`, `subsiteId`, `apiUrl`, list IDs, and library IDs for subsequent operations. If resolution fails, stop and show an error rather than falling back to another site.
+
+### Available feature surfaces
+
+| Surface | Hosted bridge | Same-origin REST / PAT REST |
+| --- | --- | --- |
+| Resolve workspace and visible collections | `catalog()` | `/api/v1/me/navigation`, `/api/v1/sites/{siteId}/tree`, and `by-slug` routes |
+| Read list items | `IntranetApp.lists.getItems(key, options)` | List item GET endpoints |
+| Create/update/publish/delete list items | `createItem`, `updateItem`, `publishItem`, `deleteItem` | List item POST/PUT/PUBLISH/DELETE endpoints |
+| Read/upload library files | `IntranetApp.libraries.getItems(key, options)`, `upload(key,file,fields)` | Library item GET/POST/PUT endpoints |
+| List, create and invoke connectors | `IntranetApp.connectors.list()` and `invoke(...)` | `/api/v1/sites/{siteId}/connectors` and operation invoke endpoints |
+| Scheduled jobs | `IntranetApp.jobs.*` in published apps | Site/subsite `/jobs` and `/apps/{appId}/jobs` endpoints |
+| Provision sites, subsites, lists and libraries | Not available in the sandbox | REST `POST` endpoints in this guide |
+| Groups and permissions | Read access is enforced by the bridge | REST permission and membership endpoints |
+
+The hosted bridge is intentionally narrower than REST. Do not add direct network code to a hosted app: use the bridge, and route provisioning or privileged writes through server-side code or an approved integration.
 
 ## 2. Authentication
 
@@ -565,6 +643,9 @@ X-CSRF-Token: ...
 The app runs with no direct `fetch`/XHR or external connections. Use the narrow live bridge for supported reads:
 
 ```js
+const { site, lists, libraries } = await window.IntranetApp.catalog();
+if (!site?.id) throw new Error("Workspace context is unavailable.");
+
 const libraries = await window.IntranetApp.libraries.getItems("shared-documents");
 const projects = await window.IntranetApp.lists.getItems("projects");
 ```
@@ -664,8 +745,11 @@ async function api(path, { method = "GET", body, headers = {} } = {}) {
 Example usage:
 
 ```js
-const site = await api("/api/v1/sites/SITE-ID/tree");
-const list = await api("/api/v1/sites/SITE-ID/lists", {
+const hosted = await resolveHostedContext();
+const site = hosted.site;
+const apiUrl = site.apiUrl;
+
+const list = await api(`${apiUrl}/lists`, {
   method: "POST",
   body: {
     name: "Projects",
@@ -708,6 +792,26 @@ The response also includes quota headers:
 - `X-Quota-Limit`
 - `X-Quota-Used`
 - `X-Quota-Remaining`
+
+Treat both `413` and `422` with `code: "QUOTA_EXCEEDED"` as quota failures. Read the current values before retrying or prompting the user to upload less data:
+
+```js
+async function handleApiError(response) {
+  const text = await response.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch {}
+
+  if (response.status === 413 ||
+      response.status === 422 && data?.code === "QUOTA_EXCEEDED") {
+    throw new Error(
+      `Quota exceeded. limit=${response.headers.get("X-Quota-Limit") || "unknown"} ` +
+      `used=${response.headers.get("X-Quota-Used") || "unknown"} ` +
+      `remaining=${response.headers.get("X-Quota-Remaining") || "0"}`
+    );
+  }
+  throw new Error(text || `Request failed (${response.status})`);
+}
+```
 
 ## 15. WebDAV folder operation
 

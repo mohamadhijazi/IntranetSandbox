@@ -5,13 +5,15 @@ using Intranet.Data.Abstractions;
 using Intranet.Domain.Entities;
 using Intranet.Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Intranet.Providers;
 
 public sealed class DatabaseConnectionFactory(
     IDatabaseConfigurationService database,
     IEnumerable<IDbDialectAdapter> dialects,
-    IServiceProvider serviceProvider) : IDbConnectionFactory
+    IServiceProvider serviceProvider,
+    IHostEnvironment environment) : IDbConnectionFactory
 {
     private volatile string? _rotatedConnectionString;
     private readonly IReadOnlyDictionary<DatabaseProvider, IDbDialectAdapter> _dialects =
@@ -95,6 +97,7 @@ public sealed class DatabaseConnectionFactory(
 
     public async Task<DbConnection> OpenConnectionAsync(DatabaseProvider provider, string connectionString, CancellationToken ct)
     {
+        if (environment.IsProduction()) DatabaseSetup.RequireVerifiedTransport(provider, connectionString);
         if (!_dialects.TryGetValue(provider, out var dialect))
         {
             throw new InvalidOperationException("The configured database provider is not registered.");

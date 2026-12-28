@@ -20,7 +20,7 @@ public sealed class LdapLoginService(IConfiguration configuration, ExternalLogin
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(dnTemplate) || !dnTemplate.Contains("{0}", StringComparison.Ordinal) ||
             mode is not ("Ldaps" or "StartTls")) return null;
         var port = directory?.Port ?? settings.GetValue<int?>("Port") ?? (mode == "Ldaps" ? 636 : 389);
-        if (port is < 1 or > 65535 || mode == "Ldaps" && port != 636) return null;
+        if (port is < 1 or > 65535) return null;
 
         try
         {
@@ -35,7 +35,7 @@ public sealed class LdapLoginService(IConfiguration configuration, ExternalLogin
             return null;
         }
 
-        var provider = $"LDAP:{host.ToLowerInvariant()}";
+        var provider = directory?.Name ?? $"LDAP:{host.ToLowerInvariant()}";
         var principal = await provisioner.ProvisionAsync(provider, userName.ToUpperInvariant(), null, false, userName,
             directory?.AutoProvision ?? settings.GetValue("AutoProvision", true), false, ct);
         return principal;

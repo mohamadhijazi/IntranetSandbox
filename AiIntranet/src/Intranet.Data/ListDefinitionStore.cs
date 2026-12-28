@@ -106,9 +106,14 @@ public sealed class ListDefinitionStore(IDbConnectionFactory connections, ISqlit
                 else
                 {
                     await using var content = await connections.CreateContentConnectionAsync(database, token);
-                    await using var migration = await content.BeginTransactionAsync(token);
-                    await DynamicListMigrationService.AlterAsync(content, migration, dialect, prior, list, token);
-                    await migration.CommitAsync(token);
+                    if (database.Provider == DatabaseProvider.MySql)
+                        await DynamicListMigrationService.AlterAsync(content, null, dialect, prior, list, token);
+                    else
+                    {
+                        await using var migration = await content.BeginTransactionAsync(token);
+                        await DynamicListMigrationService.AlterAsync(content, migration, dialect, prior, list, token);
+                        await migration.CommitAsync(token);
+                    }
                 }
             }
             await tx.CommitAsync(token);

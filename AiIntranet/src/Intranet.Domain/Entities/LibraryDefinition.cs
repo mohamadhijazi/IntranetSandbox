@@ -8,6 +8,7 @@ public sealed class LibraryDefinition
     public List<FieldDefinition> Fields { get; init; } = [];
     public required Guid ContentDatabaseId { get; init; }
     public required string Name { get; set; }
+    public string? Description { get; set; }
     public required string Slug { get; init; }
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 }

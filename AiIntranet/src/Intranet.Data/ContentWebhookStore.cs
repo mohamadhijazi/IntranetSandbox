@@ -17,11 +17,11 @@ public sealed class ContentWebhookStore(IDbConnectionFactory connections, ISqlit
             var id = DbGuid(subscription.Id);
             var payload = JsonSerializer.Serialize(subscription, JsonOptions);
             var changed = await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE ContentWebhookSubscriptions SET PayloadJson = @PayloadJson WHERE Id = @Id",
+                $"UPDATE ContentWebhookSubscriptions SET PayloadJson = {JsonParameter.Sql(connection, "@PayloadJson")} WHERE Id = @Id",
                 new { Id = id, PayloadJson = payload }, cancellationToken: ct));
             if (changed == 0)
                 await connection.ExecuteAsync(new CommandDefinition(
-                    "INSERT INTO ContentWebhookSubscriptions (Id, PayloadJson, CreatedUtc) VALUES (@Id, @PayloadJson, @CreatedUtc)",
+                    $"INSERT INTO ContentWebhookSubscriptions (Id, PayloadJson, CreatedUtc) VALUES (@Id, {JsonParameter.Sql(connection, "@PayloadJson")}, @CreatedUtc)",
                     new { Id = id, PayloadJson = payload, subscription.CreatedUtc }, cancellationToken: ct));
         }, cancellationToken);
 
@@ -60,11 +60,11 @@ public sealed class ContentWebhookStore(IDbConnectionFactory connections, ISqlit
             var id = DbGuid(delivery.Id);
             var payload = JsonSerializer.Serialize(delivery, JsonOptions);
             var changed = await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE ContentWebhookDeliveries SET PayloadJson = @PayloadJson WHERE Id = @Id",
+                $"UPDATE ContentWebhookDeliveries SET PayloadJson = {JsonParameter.Sql(connection, "@PayloadJson")} WHERE Id = @Id",
                 new { Id = id, PayloadJson = payload }, cancellationToken: ct));
             if (changed == 0)
                 await connection.ExecuteAsync(new CommandDefinition(
-                    "INSERT INTO ContentWebhookDeliveries (Id, PayloadJson, CreatedUtc) VALUES (@Id, @PayloadJson, @CreatedUtc)",
+                    $"INSERT INTO ContentWebhookDeliveries (Id, PayloadJson, CreatedUtc) VALUES (@Id, {JsonParameter.Sql(connection, "@PayloadJson")}, @CreatedUtc)",
                     new { Id = id, PayloadJson = payload, delivery.CreatedUtc }, cancellationToken: ct));
         }, cancellationToken);
 

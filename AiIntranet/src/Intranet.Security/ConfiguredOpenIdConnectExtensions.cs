@@ -1,10 +1,12 @@
 using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 using Intranet.Application.Abstractions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Sustainsys.Saml2;
 using Sustainsys.Saml2.AspNetCore2;
 using Sustainsys.Saml2.Metadata;
@@ -52,7 +54,7 @@ public static class ConfiguredOpenIdConnectExtensions
                     provider.RequireVerifiedEmail, provider.EmailClaim ?? "email", provider.SubjectClaim ?? "sub"));
             });
 
-        foreach (var type in SetupAuthentication.Types.Where(t => t != "OAuth2"))
+        foreach (var type in SetupAuthentication.BrowserTypes.Where(t => t != "OAuth2"))
         {
             var name = SetupAuthentication.Scheme(type);
             authentication.AddOpenIdConnect(name, _ => { });
@@ -70,7 +72,7 @@ public static class ConfiguredOpenIdConnectExtensions
         {
             var section = configuration.GetSection("Authentication:Saml");
             var provider = setup.Saml;
-            ConfigureSaml(options, provider?.ServiceProviderEntityId ?? section["ServiceProviderEntityId"],
+            ConfigureSaml(options, provider?.Name, provider?.ServiceProviderEntityId ?? section["ServiceProviderEntityId"],
                 provider?.IdentityProviderEntityId ?? section["IdentityProviderEntityId"],
                 provider?.MetadataLocation ?? section["MetadataLocation"]);
         });
@@ -96,6 +98,8 @@ public static class ConfiguredOpenIdConnectExtensions
             NameClaimType = "name",
             ValidateIssuer = true
         };
+        if (SharedMicrosoftAudience(provider.Authority) is { } audience)
+            options.TokenValidationParameters.IssuerValidator = (issuer, token, _) => ValidateMicrosoftIssuer(issuer, token, audience);
         options.Events = new OpenIdConnectEvents
         {
             OnAuthorizationCodeReceived = async context =>
@@ -109,6 +113,8 @@ public static class ConfiguredOpenIdConnectExtensions
             {
                 var source = context.Principal;
                 var subject = source?.FindFirst(provider.SubjectClaim)?.Value ?? source?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (SharedMicrosoftAudience(provider.Authority) is not null && subject is not null)
+                    subject = source?.FindFirst("tid")?.Value + ":" + subject;
                 var email = source?.FindFirst(provider.EmailClaim)?.Value ?? source?.FindFirst(ClaimTypes.Email)?.Value;
                 var verifiedValue = source?.FindFirst("email_verified")?.Value;
                 var verified = bool.TryParse(verifiedValue, out var isVerified) && isVerified;
@@ -128,7 +134,37 @@ public static class ConfiguredOpenIdConnectExtensions
         };
     }
 
-    private static void ConfigureSaml(Saml2Options options, string? serviceProviderEntityId,
+    private static string? SharedMicrosoftAudience(string? authority)
+    {
+        if (!Uri.TryCreate(authority, UriKind.Absolute, out var uri) ||
+            uri.Scheme != "https" || !uri.Host.Equals("login.microsoftonline.com", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var segments = uri.AbsolutePath.Trim('/').Split('/');
+        return segments.Length == 2 && segments[1].Equals("v2.0", StringComparison.OrdinalIgnoreCase) &&
+            new[] { "common", "organizations", "consumers" }.Contains(segments[0], StringComparer.OrdinalIgnoreCase)
+            ? segments[0].ToLowerInvariant() : null;
+    }
+
+    private static string ValidateMicrosoftIssuer(string issuer, SecurityToken token, string audience)
+    {
+        var claims = token switch
+        {
+            JsonWebToken web => web.Claims,
+            JwtSecurityToken jwt => jwt.Claims,
+            _ => []
+        };
+        var rawTenant = claims.FirstOrDefault(claim => claim.Type == "tid")?.Value;
+        if (!Guid.TryParse(rawTenant, out var tenant)) throw new SecurityTokenInvalidIssuerException("Microsoft tenant is missing.");
+        var personalTenant = Guid.Parse("9188040d-6c67-4c5b-b112-36a304b66dad");
+        if (audience == "consumers" && tenant != personalTenant || audience == "organizations" && tenant == personalTenant)
+            throw new SecurityTokenInvalidIssuerException("Microsoft account is outside the configured audience.");
+        var expected = $"https://login.microsoftonline.com/{tenant:D}/v2.0";
+        if (!string.Equals(issuer, expected, StringComparison.OrdinalIgnoreCase))
+            throw new SecurityTokenInvalidIssuerException("Microsoft issuer does not match the tenant.");
+        return issuer;
+    }
+
+    private static void ConfigureSaml(Saml2Options options, string? providerName, string? serviceProviderEntityId,
         string? identityProviderEntityId, string? metadataLocation)
     {
         if (!Uri.TryCreate(serviceProviderEntityId, UriKind.Absolute, out var spUri) || spUri.Scheme != Uri.UriSchemeHttps ||
@@ -143,7 +179,7 @@ public static class ConfiguredOpenIdConnectExtensions
             MetadataLocation = metadataLocation,
             LoadMetadata = true
         });
-        var providerId = $"SAML:{identityProviderEntityId}";
+        var providerId = providerName ?? $"SAML:{identityProviderEntityId}";
         options.Notifications.AcsCommandResultCreated = (result, _) =>
         {
             if (result.Principal?.Identity is ClaimsIdentity identity)

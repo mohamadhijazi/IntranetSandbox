@@ -15,7 +15,8 @@ public sealed class SetupAuthentication(IConfiguration configuration,
     public const string OidcScheme = "IntranetOidc";
     public const string OidcCallback = "/signin-intranet";
 
-    public static readonly string[] Types = ["Microsoft", "Google", "Oidc", "OAuth2"];
+    public static readonly string[] BrowserTypes = ["Microsoft", "Google", "Oidc", "OAuth2"];
+    public static readonly string[] Types = ["Microsoft", "Google", "Oidc", "OAuth2", "Saml", "Ldap"];
     public static string Scheme(string type) => "Managed" + type;
     public static string Callback(string type) => "/signin-admin-" + type.ToLowerInvariant();
     private volatile AuthProviderConfig[] _managed = [];
@@ -23,14 +24,15 @@ public sealed class SetupAuthentication(IConfiguration configuration,
     public void ApplyManaged(IEnumerable<AuthProviderConfig> providers)
     {
         _managed = providers.Where(p => p.Enabled && p.Managed && Types.Contains(p.Type)).ToArray();
-        foreach (var type in Types) oidcCache.TryRemove(Scheme(type));
+        foreach (var type in BrowserTypes) oidcCache.TryRemove(Scheme(type));
         oauthCache.TryRemove(Scheme("OAuth2"));
+        samlCache.TryRemove("Saml2");
     }
 
     private volatile AuthProviderConfig? _selected;
     public AuthProviderConfig? Selected => _selected;
-    public AuthProviderConfig? Directory => Selected is { Type: "Ldap" } provider ? provider : null;
-    public AuthProviderConfig? Saml => Selected is { Type: "Saml" } provider ? provider : null;
+    public AuthProviderConfig? Directory => Selected is { Type: "Ldap" } provider ? provider : _managed.FirstOrDefault(p => p.Type == "Ldap");
+    public AuthProviderConfig? Saml => Selected is { Type: "Saml" } provider ? provider : _managed.FirstOrDefault(p => p.Type == "Saml");
     public AuthProviderConfig? Oidc => Selected is { Type: "Microsoft" or "Google" or "Oidc" } provider ? provider : null;
     public bool SamlEnabled => Saml is not null || configuration.GetValue<bool>("Authentication:Saml:Enabled");
 
@@ -55,7 +57,7 @@ public sealed class IntranetSchemeProvider(IOptions<AuthenticationOptions> optio
         {
             SetupAuthentication.OidcScheme => authentication.Oidc is not null && path.Equals(SetupAuthentication.OidcCallback),
             "Saml2" => authentication.SamlEnabled && path.StartsWithSegments("/Saml2"),
-            _ when SetupAuthentication.Types.Any(type => SetupAuthentication.Scheme(type) == scheme.Name) =>
+            _ when SetupAuthentication.BrowserTypes.Any(type => SetupAuthentication.Scheme(type) == scheme.Name) =>
                 authentication.Managed.Any(p => scheme.Name == SetupAuthentication.Scheme(p.Type) && path.Equals(p.CallbackPath)),
             _ => true
         });

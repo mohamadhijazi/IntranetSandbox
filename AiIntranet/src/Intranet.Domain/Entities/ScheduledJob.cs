@@ -6,7 +6,8 @@ public sealed record JobDefinition(
     string Name, string Action, string? Cron = null, int? IntervalMinutes = null,
     DateTimeOffset? RunAtUtc = null, Guid? ListId = null, Guid? ItemId = null,
     JsonElement? Fields = null, string? Subject = null, string? Body = null,
-    string[]? Recipients = null, string? Provider = null, string? Model = null, string? Prompt = null);
+    string[]? Recipients = null, string? Provider = null, string? Model = null, string? Prompt = null,
+    Guid? ConnectorId = null, string? ConnectorOperation = null, JsonElement? ConnectorInput = null);
 
 public sealed record JobRun(Guid Id, string Trigger, DateTimeOffset StartedUtc, string Status = "Running",
     DateTimeOffset? FinishedUtc = null, string? Message = null);

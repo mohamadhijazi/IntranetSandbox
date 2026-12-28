@@ -19,6 +19,11 @@ public sealed record SignInSettings(bool Enabled, AuthenticationRequest Provider
 public sealed record MailSettings(bool Enabled, string Host, int Port, string Security, string FromAddress,
     string FromName, string? UserName, string[] AllowedRecipientDomains, string? Password);
 public sealed record ModelSettings(bool Enabled, string BaseUrl, string[] AllowedModels, string? ApiKey);
+public sealed record ChatSettings(bool Enabled)
+{
+    public static async Task<bool> EnabledAsync(PortalStore store, CancellationToken ct) =>
+        (await store.SettingAsync<ChatSettings>("embedded-chat", ct))?.Enabled == true;
+}
 public sealed record UploadPolicySettings(string[] AllowedExtensions, string[] BlockedExtensions, long MaxUploadBytes);
 public sealed record MalwareSettings(bool Enabled, bool AllowUploadWhenUnavailable, string Host, int Port, int TimeoutSeconds);
 
@@ -61,6 +66,11 @@ public static class IntegrationEndpoints
         admin.MapPut("/smtp", SaveSmtpAsync);
         admin.MapPut("/uploads", SaveUploadsAsync);
         admin.MapPut("/ai/{id}", SaveAiAsync);
+        admin.MapPut("/chat", async (ChatSettings settings, PortalStore store, CancellationToken ct) =>
+        {
+            await store.SaveSettingAsync("embedded-chat", settings, ct);
+            return Results.NoContent();
+        });
         admin.MapPut("/malware", SaveMalwareAsync);
     }
 
@@ -104,12 +114,17 @@ public static class IntegrationEndpoints
             {
                 type, enabled = provider?.Enabled ?? false, displayName = provider?.DisplayName,
                 isDefault = provider?.IsDefault ?? false, clientId = provider?.ClientId, authority = provider?.Authority,
-                tenantId = type == "Microsoft" ? provider?.Authority?.Split('/').ElementAtOrDefault(3) : null,
+                tenantId = type == "Microsoft" ? provider?.Authority?.Split('/').ElementAtOrDefault(3) ?? "common" : null,
                 callbackPath = provider?.CallbackPath ?? SetupAuthentication.Callback(type),
                 authorizationEndpoint = provider?.AuthorizationEndpoint, tokenEndpoint = provider?.TokenEndpoint,
                 userInfoEndpoint = provider?.UserInfoEndpoint, scopes = provider?.Scopes, subjectClaim = provider?.SubjectClaim,
-                emailClaim = provider?.EmailClaim, autoProvision = provider?.AutoProvision ?? false,
-                requireVerifiedEmail = provider?.RequireVerifiedEmail ?? true, hasSecret = provider?.SecretRef is not null
+                emailClaim = provider?.EmailClaim, autoProvision = provider?.AutoProvision ?? true,
+                requireVerifiedEmail = provider?.RequireVerifiedEmail ?? true, hasSecret = provider?.SecretRef is not null,
+                host = provider?.Host, userDnTemplate = provider?.UserDnTemplate,
+                tlsMode = provider?.TlsMode ?? "Ldaps", port = provider?.Port ?? 636,
+                serviceProviderEntityId = provider?.ServiceProviderEntityId,
+                identityProviderEntityId = provider?.IdentityProviderEntityId,
+                metadataLocation = provider?.MetadataLocation, trustEmailClaim = provider?.TrustEmailClaim ?? false
             };
         });
         var smtp = await store.SettingAsync<SmtpOptions>("smtp", ct) ?? new SmtpOptions { Enabled = false };
@@ -123,7 +138,8 @@ public static class IntegrationEndpoints
         var uploads = await store.SettingAsync<Intranet.Data.Configuration.LibraryUploadOptions>("library-upload", ct) ?? uploadDefaults.Value;
         return Results.Ok(new
         {
-            login, ai, defaultLogin = all.FirstOrDefault(p => p.IsDefault && p.Enabled)?.DisplayName ?? "Local membership",
+            login, ai, chatEnabled = await ChatSettings.EnabledAsync(store, ct),
+            defaultLogin = all.FirstOrDefault(p => p.IsDefault && p.Enabled)?.DisplayName ?? "Local membership",
             smtp = new { smtp.Enabled, smtp.Host, smtp.Port, smtp.Security, smtp.FromAddress, smtp.FromName, smtp.UserName,
                 smtp.AllowedRecipientDomains, hasSecret = smtp.PasswordSecretRef is not null },
             malware = new { malware.Enabled, malware.AllowUploadWhenUnavailable, malware.Host, malware.Port, malware.TimeoutSeconds },
@@ -149,10 +165,16 @@ public static class IntegrationEndpoints
             var provider = input.CreateProvider([], old);
             var changed = old is not null && (old.Authority != provider.Authority || old.ClientId != provider.ClientId ||
                 old.AuthorizationEndpoint != provider.AuthorizationEndpoint || old.TokenEndpoint != provider.TokenEndpoint ||
-                old.UserInfoEndpoint != provider.UserInfoEndpoint || old.SubjectClaim != provider.SubjectClaim);
+                old.UserInfoEndpoint != provider.UserInfoEndpoint || old.SubjectClaim != provider.SubjectClaim ||
+                old.Host != provider.Host || old.UserDnTemplate != provider.UserDnTemplate ||
+                old.TlsMode != provider.TlsMode || old.Port != provider.Port ||
+                old.ServiceProviderEntityId != provider.ServiceProviderEntityId ||
+                old.IdentityProviderEntityId != provider.IdentityProviderEntityId ||
+                old.MetadataLocation != provider.MetadataLocation);
             provider.Managed = old?.Managed ?? true;
             provider.IsDefault = old?.IsDefault ?? false;
-            provider.CallbackPath = provider.Managed ? SetupAuthentication.Callback(input.Type) : SetupAuthentication.OidcCallback;
+            provider.CallbackPath = SetupAuthentication.BrowserTypes.Contains(input.Type)
+                ? provider.Managed ? SetupAuthentication.Callback(input.Type) : SetupAuthentication.OidcCallback : null;
             // Do not associate old subjects with accounts from a different issuer.
             provider.Name = old is null || changed ? "login-" + Guid.NewGuid().ToString("N") : old.Name;
             await WithSecretAsync(secrets, "login", input.ClientSecret, old?.SecretRef, changed, async reference =>

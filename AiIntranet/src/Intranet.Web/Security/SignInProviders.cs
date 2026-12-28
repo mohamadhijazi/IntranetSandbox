@@ -10,12 +10,12 @@ public sealed class SignInProviders(IAuthenticationSchemeProvider schemes, Setup
     public async Task<SignInProvider[]> ListAsync()
     {
         var providers = (await schemes.GetAllSchemesAsync())
-            .Where(scheme => scheme.DisplayName is not null && !SetupAuthentication.Types.Any(type => SetupAuthentication.Scheme(type) == scheme.Name) &&
+            .Where(scheme => scheme.DisplayName is not null && !SetupAuthentication.BrowserTypes.Any(type => SetupAuthentication.Scheme(type) == scheme.Name) &&
                 scheme.Name is not ("IntranetSelector" or "IntranetCookie" or "PersonalAccessToken" or "Saml2" or SetupAuthentication.OidcScheme))
             .Select(scheme => new SignInProvider(scheme.Name, scheme.DisplayName!))
             .ToList();
 
-        foreach (var provider in setup.Managed)
+        foreach (var provider in setup.Managed.Where(p => SetupAuthentication.BrowserTypes.Contains(p.Type) && p.Id != setup.Selected?.Id))
             providers.Add(new(SetupAuthentication.Scheme(provider.Type), provider.DisplayName, provider.IsDefault));
         if (setup.Oidc is { } oidc)
             providers.Add(new(SetupAuthentication.OidcScheme, oidc.DisplayName, true));

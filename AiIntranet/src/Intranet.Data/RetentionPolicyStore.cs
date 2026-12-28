@@ -20,10 +20,10 @@ public sealed class RetentionPolicyStore(IDbConnectionFactory connections, ISqli
         async Task Write(CancellationToken token)
         {
             await using var connection = await connections.CreateCoreConnectionAsync(token);
-            var id = policy.Id.ToString("D");
+            var id = policy.Id;
             var payload = JsonSerializer.Serialize(policy, JsonOptions);
-            var updated = await connection.ExecuteAsync(new CommandDefinition("UPDATE RetentionPolicies SET PayloadJson = @PayloadJson WHERE Id = @Id", new { Id = id, PayloadJson = payload }, cancellationToken: token));
-            if (updated == 0) await connection.ExecuteAsync(new CommandDefinition("INSERT INTO RetentionPolicies (Id, PayloadJson, CreatedUtc) VALUES (@Id, @PayloadJson, @CreatedUtc)", new { Id = id, PayloadJson = payload, CreatedUtc = DateTimeOffset.UtcNow }, cancellationToken: token));
+            var updated = await connection.ExecuteAsync(new CommandDefinition($"UPDATE RetentionPolicies SET PayloadJson = {JsonParameter.Sql(connection, "@PayloadJson")} WHERE Id = @Id", new { Id = id, PayloadJson = payload }, cancellationToken: token));
+            if (updated == 0) await connection.ExecuteAsync(new CommandDefinition($"INSERT INTO RetentionPolicies (Id, PayloadJson, CreatedUtc) VALUES (@Id, {JsonParameter.Sql(connection, "@PayloadJson")}, @CreatedUtc)", new { Id = id, PayloadJson = payload, CreatedUtc = DateTimeOffset.UtcNow }, cancellationToken: token));
         }
         if (connections.CoreProvider == Intranet.Domain.Enums.DatabaseProvider.Sqlite) await gate.RunAsync(async token => { await Write(token); return true; }, ct);
         else await Write(ct);

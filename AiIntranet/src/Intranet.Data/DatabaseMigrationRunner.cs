@@ -19,6 +19,9 @@ public sealed class DatabaseMigrationRunner(ISqliteWriteGate sqliteWriteGate) : 
 
     private static async Task ApplyCoreAsync(DbConnection connection, DatabaseProvider provider, CancellationToken ct)
     {
+        await AcquireMigrationLockAsync(connection, provider, ct);
+        try
+        {
         await EnsureMigrationTableAsync(connection, provider, ct);
         var applied = (await connection.QueryAsync<int>(new CommandDefinition(
             "SELECT Version FROM __SchemaMigrations ORDER BY Version",
@@ -44,6 +47,47 @@ public sealed class DatabaseMigrationRunner(ISqliteWriteGate sqliteWriteGate) : 
 
         await EnsureDefaultContentDatabaseAsync(connection, provider, ct);
         await SiteCollectionStore.SeedHomeAsync(connection, provider, ct);
+        await SkillDocumentStore.SeedGlobalAsync(connection, provider, ct);
+        }
+        finally
+        {
+            await ReleaseMigrationLockAsync(connection, provider);
+        }
+    }
+
+    private static async Task AcquireMigrationLockAsync(DbConnection connection, DatabaseProvider provider, CancellationToken ct)
+    {
+        switch (provider)
+        {
+            case DatabaseProvider.Postgres:
+                await connection.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_lock(173741197697)", commandTimeout: 75, cancellationToken: ct));
+                break;
+            case DatabaseProvider.MySql:
+                if (await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT GET_LOCK('ai-intranet-schema-migrations', 60)", commandTimeout: 75, cancellationToken: ct)) != 1)
+                    throw new InvalidOperationException("Could not acquire the database migration lock.");
+                break;
+            case DatabaseProvider.SqlServer:
+                if (await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "DECLARE @code int; EXEC @code = sp_getapplock @Resource = N'ai-intranet-schema-migrations', " +
+                    "@LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 60000; SELECT @code;",
+                    commandTimeout: 75, cancellationToken: ct)) < 0)
+                    throw new InvalidOperationException("Could not acquire the database migration lock.");
+                break;
+        }
+    }
+
+    private static async Task ReleaseMigrationLockAsync(DbConnection connection, DatabaseProvider provider)
+    {
+        if (connection.State != ConnectionState.Open) return;
+        var sql = provider switch
+        {
+            DatabaseProvider.Postgres => "SELECT pg_advisory_unlock(173741197697)",
+            DatabaseProvider.MySql => "SELECT RELEASE_LOCK('ai-intranet-schema-migrations')",
+            DatabaseProvider.SqlServer => "EXEC sp_releaseapplock @Resource = N'ai-intranet-schema-migrations', @LockOwner = 'Session'",
+            _ => null
+        };
+        if (sql is not null) await connection.ExecuteAsync(new CommandDefinition(sql, commandTimeout: 15));
     }
 
     private static async Task EnsureMigrationTableAsync(DbConnection connection, DatabaseProvider provider, CancellationToken ct)

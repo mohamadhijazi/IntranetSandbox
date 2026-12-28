@@ -52,4 +52,24 @@ public static class DatabaseSetup
         var sqlite = new SqliteConnectionStringBuilder(settings.ConnectionString) { Mode = SqliteOpenMode.ReadWrite };
         return new CoreDatabaseSettings { Provider = settings.Provider, ConnectionString = sqlite.ConnectionString };
     }
+
+    public static void RequireVerifiedTransport(DatabaseProvider provider, string connectionString)
+    {
+        switch (provider)
+        {
+            case DatabaseProvider.Postgres:
+                if (new NpgsqlConnectionStringBuilder(connectionString).SslMode != SslMode.VerifyFull)
+                    throw new ValidationException("Production PostgreSQL connections require SSL Mode=VerifyFull.");
+                break;
+            case DatabaseProvider.MySql:
+                if (new MySqlConnectionStringBuilder(connectionString).SslMode != MySqlSslMode.VerifyFull)
+                    throw new ValidationException("Production MySQL connections require SslMode=VerifyFull.");
+                break;
+            case DatabaseProvider.SqlServer:
+                var sql = new SqlConnectionStringBuilder(connectionString);
+                if (sql.TrustServerCertificate || sql.Encrypt.ToString() is not ("Mandatory" or "Strict"))
+                    throw new ValidationException("Production SQL Server connections require Encrypt=Mandatory or Strict and TrustServerCertificate=False.");
+                break;
+        }
+    }
 }

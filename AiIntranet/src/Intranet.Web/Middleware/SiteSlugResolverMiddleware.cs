@@ -114,14 +114,16 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
             if (scope.Library is not null && parts.Count >= 3 && !Is(2, "items"))
             {
                 await ServeLibraryFileAsync(context, scope, store, context.RequestServices.GetRequiredService<IStorageProvider>(),
-                    permissions, string.Join('/', parts.Skip(2)), ct);
+                    permissions, apps, string.Join('/', parts.Skip(2)), ct);
                 return;
             }
             if (Is(0, "apps") && parts.Count == 2 && Guid.TryParse(parts[1], out var appId))
             {
                 var app = await apps.GetByIdAsync(appId, ct);
                 if (app is null || app.SiteId != scope.Site.Id || app.SubsiteId != scope.SubsiteId) throw new KeyNotFoundException("Application not found.");
-                if (app.Status != "Published") await Require(scope.Id, PermissionMask.ManageSite);
+                var preview = app.Status != "Published" || request.Query["preview"] == "true";
+                if (!await context.RequestServices.GetRequiredService<AppAccess>().CanReadAsync(app, user, preview, ct))
+                    throw new UnauthorizedAccessException("This application is unavailable.");
             }
             else if (parts.Count != 0 && !(parts.Count == 2 && scope.ResourceId != scope.Id || parts.Count == 4 && scope.ItemId.HasValue))
                 throw new KeyNotFoundException("Content not found.");
@@ -146,7 +148,7 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
     }
 
     private static async Task ServeLibraryFileAsync(HttpContext context, SiteScope scope, PortalStore store,
-        IStorageProvider blobs, IPermissionEvaluator permissions, string rawRelativePath, CancellationToken ct)
+        IStorageProvider blobs, IPermissionEvaluator permissions, ICustomAppStore apps, string rawRelativePath, CancellationToken ct)
     {
         var method = context.Request.Method;
         if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))
@@ -186,6 +188,17 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
             return;
         }
 
+        if (match.FileName.Equals("index.html", StringComparison.OrdinalIgnoreCase) &&
+            await AppAccess.OwnerAsync(apps, library.Id, match, ct) is { } app)
+        {
+            var draft = preview && !app.PublishedFiles.Any(f => f.VersionId == match.Id);
+            if (app.SiteId != scope.Site.Id || app.SubsiteId != scope.SubsiteId ||
+                !(draft ? app.DraftFiles : app.PublishedFiles).Any(f => f.VersionId == match.Id))
+                throw new KeyNotFoundException("This application revision is unavailable.");
+            context.Response.Redirect(scope.Path + "/apps/" + app.Id + (draft ? "?preview=true" : ""));
+            return;
+        }
+
         var etag = $"\"{match.Id:N}\"";
         var isHtml = string.Equals(match.NormalizedMimeType, "text/html", StringComparison.OrdinalIgnoreCase) ||
             match.FileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
@@ -207,7 +220,7 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
         context.Response.Headers.AcceptRanges = "bytes";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.Headers["Content-Security-Policy"] = isHtml
-            ? "sandbox allow-scripts allow-same-origin; default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+            ? "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
             : "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
         context.Response.Headers["Content-Disposition"] = $"{(inlineSafe ? "inline" : "attachment")}; filename*=UTF-8''{safeFileName}";
 

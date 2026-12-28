@@ -1,4 +1,6 @@
 import { Integrations } from "./integrations.js";
+import { Skills } from "./skills.js";
+import { Connectors } from "./connectors.js";
 import { Jobs } from "./jobs.js";
 import { h, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -100,6 +102,8 @@ export const AdminView = {
     return () => h("section", [h("h1", "Administration"), error.value ? h("p", { class: "error", role: "alert" }, error.value) : null, status.value ? h("p", { role: "status" }, status.value) : null,
       user.value?.roles?.includes("GlobalAdmin") ? h(Jobs, { admin:true }) : null,
       user.value?.roles?.includes("GlobalAdmin") ? h(Integrations) : null,
+      user.value?.roles?.includes("GlobalAdmin") ? h(Skills, { admin:true }) : null,
+      user.value?.roles?.includes("GlobalAdmin") ? h(Connectors) : null,
       user.value?.roles?.includes("GlobalAdmin") ? h(Accounts) : null,
       usage.value ? h("article", { class: "card" }, [h("h2", "AI usage"), h("p", `${usage.value.totalRequests} requests · ${usage.value.totalTokens} tokens`), h("ul", (usage.value.byProvider ?? []).map(item => h("li", `${item.provider}: ${item.requests} requests`)))]) : null,
       h("article", { class: "card" }, [h("h2", "Mail queue"), h("div", { class: "table-scroll" }, h("table", { class: "data-table" }, [h("thead", h("tr", ["Created", "Subject", "Status", "Actions"].map(text => h("th", text)))), h("tbody", queue.value.map(item => h("tr", [h("td", new Date(item.createdUtc).toLocaleString()), h("td", item.subject), h("td", item.status), h("td", [item.status === "DeadLetter" || item.status === "Bounced" ? h("button", { class: "button", onClick: () => mailAction(item, "retry") }, "Retry") : null, ["Queued", "Retrying"].includes(item.status) ? h("button", { class: "button", onClick: () => mailAction(item, "cancel") }, "Cancel") : null])])))]))]),

@@ -37,7 +37,8 @@ public sealed class DynamicListMigrationService(
         async Task CreateTable(CancellationToken token)
         {
             await using var connection = await connections.CreateContentConnectionAsync(database, token);
-            await using var transaction = await connection.BeginTransactionAsync(token);
+            // MySQL DDL commits implicitly, so a client transaction cannot protect these statements.
+            await using var transaction = database.Provider == DatabaseProvider.MySql ? null : await connection.BeginTransactionAsync(token);
             await using (var command = connection.CreateCommand())
             {
                 command.Transaction = transaction;
@@ -58,7 +59,7 @@ public sealed class DynamicListMigrationService(
                 command.CommandTimeout = 60;
                 await command.ExecuteNonQueryAsync(token);
             }
-            await transaction.CommitAsync(token);
+            if (transaction is not null) await transaction.CommitAsync(token);
         }
 
         if (database.Provider == DatabaseProvider.Sqlite) await writeGate.RunAsync(async token => { await CreateTable(token); return true; }, ct);
@@ -67,7 +68,7 @@ public sealed class DynamicListMigrationService(
         schemaCache.Cache(new ListSchemaMetadata { ListId = list.Id, TableName = tableName, Columns = columns });
     }
 
-    internal static async Task AlterAsync(DbConnection db, DbTransaction tx, IDbDialectAdapter dialect,
+    internal static async Task AlterAsync(DbConnection db, DbTransaction? tx, IDbDialectAdapter dialect,
         ListDefinition prior, ListDefinition list, CancellationToken ct)
     {
         var provider = dialect.Provider;

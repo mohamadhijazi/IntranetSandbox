@@ -22,11 +22,11 @@ public sealed class CrossSiteGrantStore(IDbConnectionFactory connections, ISqlit
     private async Task SaveCoreAsync(CrossSiteGrant grant, CancellationToken ct)
     {
         await using var connection = await connections.CreateCoreConnectionAsync(ct);
-        var id = grant.Id.ToString("D");
+        var id = grant.Id;
         var payload = JsonSerializer.Serialize(grant, JsonOptions);
-        var updated = await connection.ExecuteAsync(new CommandDefinition("UPDATE CrossSiteGrants SET PayloadJson = @PayloadJson WHERE Id = @Id", new { Id = id, PayloadJson = payload }, cancellationToken: ct));
+        var updated = await connection.ExecuteAsync(new CommandDefinition($"UPDATE CrossSiteGrants SET PayloadJson = {JsonParameter.Sql(connection, "@PayloadJson")} WHERE Id = @Id", new { Id = id, PayloadJson = payload }, cancellationToken: ct));
         if (updated == 0) await connection.ExecuteAsync(new CommandDefinition(
-            "INSERT INTO CrossSiteGrants (Id, PayloadJson, CreatedUtc) VALUES (@Id, @PayloadJson, @CreatedUtc)",
+            $"INSERT INTO CrossSiteGrants (Id, PayloadJson, CreatedUtc) VALUES (@Id, {JsonParameter.Sql(connection, "@PayloadJson")}, @CreatedUtc)",
             new { Id = id, PayloadJson = payload, CreatedUtc = DateTimeOffset.UtcNow }, cancellationToken: ct));
     }
 }

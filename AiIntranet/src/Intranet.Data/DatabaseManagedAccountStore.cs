@@ -19,7 +19,7 @@ public sealed class DatabaseManagedAccountStore(
         await using var connection = await connections.CreateCoreConnectionAsync(ct);
         var payload = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
             "SELECT PayloadJson FROM DatabaseManagedAccounts WHERE Id = @Id",
-            new { Id = accountId.ToString("D") }, cancellationToken: ct));
+            new { Id = accountId }, cancellationToken: ct));
         return payload is null ? null : JsonSerializer.Deserialize<DatabaseManagedAccount>(payload, JsonOptions);
     }
 
@@ -56,13 +56,13 @@ public sealed class DatabaseManagedAccountStore(
         var payload = JsonSerializer.Serialize(account, JsonOptions);
         await using var connection = await connections.CreateCoreConnectionAsync(ct);
         var changed = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE DatabaseManagedAccounts SET PayloadJson = @PayloadJson WHERE Id = @Id",
-            new { Id = account.Id.ToString("D"), PayloadJson = payload }, cancellationToken: ct));
+            $"UPDATE DatabaseManagedAccounts SET PayloadJson = {JsonParameter.Sql(connection, "@PayloadJson")} WHERE Id = @Id",
+            new { Id = account.Id, PayloadJson = payload }, cancellationToken: ct));
         if (changed == 0)
         {
             await connection.ExecuteAsync(new CommandDefinition(
-                "INSERT INTO DatabaseManagedAccounts (Id, PayloadJson, CreatedUtc) VALUES (@Id, @PayloadJson, @CreatedUtc)",
-                new { Id = account.Id.ToString("D"), PayloadJson = payload, CreatedUtc = DateTimeOffset.UtcNow }, cancellationToken: ct));
+                $"INSERT INTO DatabaseManagedAccounts (Id, PayloadJson, CreatedUtc) VALUES (@Id, {JsonParameter.Sql(connection, "@PayloadJson")}, @CreatedUtc)",
+                new { Id = account.Id, PayloadJson = payload, CreatedUtc = DateTimeOffset.UtcNow }, cancellationToken: ct));
         }
     }
 }

@@ -97,11 +97,12 @@ public sealed class AuthenticationRequest
             case "Google":
             case "Oidc":
             case "OAuth2":
-                if (Type == "Microsoft" && !Regex.IsMatch(TenantId?.Trim() ?? "", @"\A[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}\z"))
+                var microsoftTenant = string.IsNullOrWhiteSpace(TenantId) ? "common" : TenantId.Trim();
+                if (Type == "Microsoft" && !Regex.IsMatch(microsoftTenant, @"\A[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}\z"))
                     throw new ValidationException("Enter a Microsoft tenant ID or tenant domain.");
                 provider.Authority = Type switch
                 {
-                    "Microsoft" => $"https://login.microsoftonline.com/{TenantId!.Trim()}/v2.0",
+                    "Microsoft" => $"https://login.microsoftonline.com/{microsoftTenant}/v2.0",
                     "Google" => "https://accounts.google.com",
                     "OAuth2" => null,
                     _ => HttpsUrl(Authority, "authority")
@@ -127,8 +128,8 @@ public sealed class AuthenticationRequest
             case "Ldap":
                 if (Uri.CheckHostName(Host?.Trim()) == UriHostNameType.Unknown)
                     throw new ValidationException("Enter a directory host name without a URL or port.");
-                if (TlsMode is not ("Ldaps" or "StartTls") || Port is null or < 1 or > 65535 || TlsMode == "Ldaps" && Port != 636)
-                    throw new ValidationException("Choose LDAPS on port 636 or StartTLS with a valid port.");
+                if (TlsMode is not ("Ldaps" or "StartTls") || Port is null or < 1 or > 65535)
+                    throw new ValidationException("Choose LDAPS or StartTLS with a valid port.");
                 if (string.IsNullOrWhiteSpace(UserDnTemplate) || UserDnTemplate.Length > 1024 ||
                     !Regex.IsMatch(UserDnTemplate, @"\A[^{}\r\n]*\{0\}[^{}\r\n]*\z"))
                     throw new ValidationException("Include {0} exactly once in the directory username template.");

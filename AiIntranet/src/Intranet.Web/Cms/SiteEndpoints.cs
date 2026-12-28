@@ -9,18 +9,19 @@ using Intranet.Web.Middleware;
 
 namespace Intranet.Web.Cms;
 
-public sealed record CollectionRequest(string Name, string? Slug = null, FieldDefinition[]? Fields = null);
-public sealed record CollectionNameRequest(string Name, FieldDefinition[]? Fields = null, int? SchemaVersion = null);
+public sealed record CollectionRequest(string Name, string? Slug = null, FieldDefinition[]? Fields = null, string? Description = null);
+public sealed record CollectionNameRequest(string Name, FieldDefinition[]? Fields = null, int? SchemaVersion = null, string? Description = null);
 public sealed record SiteSettingsRequest(string Title, string? Description);
 public sealed record SiteLink(Guid Id, string Slug, string Title, string Type, string Path,
-    string? Status = null, Guid? ParentSubsiteId = null)
+    string? Status = null, Guid? ParentSubsiteId = null, bool CanEditApp = false, bool HasDraft = false,
+    Guid? LibraryId = null, bool CanCreateApp = false)
 {
     public string Name => Title;
     public string ApiUrl => "/api/v1" + Path;
 }
 
 public sealed class SiteCatalog(ISiteCollectionStore sites, ISubsiteStore subsites, IListDefinitionStore lists,
-    ILibraryStore libraries, ICustomAppStore apps, IPermissionEvaluator permissions, PortalStore store)
+    ILibraryStore libraries, ICustomAppStore apps, IPermissionEvaluator permissions, PortalStore store, AppAccess access)
 {
     public async Task<object> NavigationAsync(Guid actor, bool admin, CancellationToken ct)
     {
@@ -52,7 +53,9 @@ public sealed class SiteCatalog(ISiteCollectionStore sites, ISubsiteStore subsit
                 break;
             case "libraries":
                 foreach (var l in (await libraries.GetBySiteAsync(siteId, ct)).Where(l => l.SubsiteId == scope.SubsiteId))
-                    if (await Read(l.Id)) links.Add(new(l.Id, l.Slug, l.Name, "library", path + l.Slug));
+                    if (await Read(l.Id)) links.Add(new(l.Id, l.Slug, l.Name, "library", path + l.Slug,
+                        CanCreateApp: preview && await permissions.AuthorizeAsync(scope.Actor, l.Id,
+                            PermissionMask.Create | PermissionMask.Edit | PermissionMask.ViewDraftPreview, ct)));
                 break;
             case "pages":
                 foreach (var page in await store.PagesAsync(scope.Id, ct))
@@ -63,10 +66,17 @@ public sealed class SiteCatalog(ISiteCollectionStore sites, ISubsiteStore subsit
                 }
                 break;
             case "apps":
-                var canPreview = preview && await permissions.AuthorizeAsync(scope.Actor, scope.Id, PermissionMask.ManageSite, ct);
-                foreach (var app in await apps.GetBySiteAsync(siteId, ct))
-                    if (app.SubsiteId == scope.SubsiteId && (app.Status == "Published" || canPreview))
-                        links.Add(new(app.Id, app.Id.ToString("D"), app.Name, "app", path + app.Id, app.Status));
+                foreach (var app in (await apps.GetBySiteAsync(siteId, ct)).Where(a => a.SubsiteId == scope.SubsiteId))
+                {
+                    var canPreview = preview && await access.CanReadAsync(app, scope.Actor, true, ct);
+                    var published = await access.CanReadAsync(app, scope.Actor, false, ct);
+                    if (!published && !canPreview) continue;
+                    var canEdit = canPreview && app.LibraryId is Guid library &&
+                        await permissions.AuthorizeAsync(scope.Actor, library, PermissionMask.Edit, ct);
+                    links.Add(new(app.Id, app.Id.ToString("D"), app.Name, "app", path + app.Id,
+                        published ? "Published" : "Draft", CanEditApp: canEdit,
+                        HasDraft: canPreview && (!published || app.Revision != app.PublishedRevision), LibraryId: app.LibraryId));
+                }
                 break;
         }
         return links.OrderBy(l => l.Title).ToArray();
@@ -87,6 +97,7 @@ public sealed class SiteCatalog(ISiteCollectionStore sites, ISubsiteStore subsit
             scope.Id, siteId = scope.Site.Id, scope.SubsiteId, scope.Title, scope.Path, apiUrl = scope.Api,
             slug = scope.Ancestors.LastOrDefault()?.Slug ?? scope.Site.Slug, description = scope.SubsiteId is null ? scope.Site.Description : null,
             scope.Site.DefaultLocale, breadcrumbs = crumbs, permissions = SiteEndpoints.Actions(mask),
+            chatEnabled = preview && await Setup.ChatSettings.EnabledAsync(store, ct),
             subsites = await LinksAsync(scope, "subsites", preview, ct), lists = await LinksAsync(scope, "lists", preview, ct),
             libraries = await LinksAsync(scope, "libraries", preview, ct), pages = await LinksAsync(scope, "pages", preview, ct),
             apps = await LinksAsync(scope, "apps", preview, ct)
@@ -206,9 +217,13 @@ public static class SiteEndpoints
         {
             id = scope.ResourceId, siteId = scope.Site.Id, scope.SubsiteId, path = scope.ResourcePath,
             name = scope.List?.Name ?? scope.Library!.Name, slug = scope.List?.Slug ?? scope.Library!.Slug,
+            description = scope.List?.Description ?? scope.Library?.Description,
             fields = scope.List?.Fields ?? scope.Library!.Fields, schemaVersion = scope.List?.SchemaVersion, permissions = Actions(mask)
         });
     }
+
+    private static string? Description(string? value) => value?.Length > 4000
+        ? throw new ValidationException("Description must be at most 4000 characters.") : value?.Trim();
 
     private static async Task<IResult> UpdateCollectionAsync(CollectionNameRequest request, SiteScope scope,
         IListDefinitionStore lists, ILibraryStore libraries, IPermissionEvaluator permissions, CancellationToken ct)
@@ -249,11 +264,13 @@ public static class SiteEndpoints
                 list.Fields.AddRange(updated);
             }
             list.Name = name;
+            if (request.Description != null) list.Description = Description(request.Description);
             await lists.UpdateAsync(list, ct);
         }
         else if (scope.Library is { } library)
         {
             library.Name = name;
+            if (request.Description != null) library.Description = Description(request.Description);
             await libraries.UpdateAsync(library, ct);
         }
         else return Results.NotFound();
@@ -274,7 +291,7 @@ public static class SiteEndpoints
         await migrations.CreateAsync(new ListDefinition
         {
             Id = id, SiteId = scope.Site.Id, SubsiteId = scope.SubsiteId, ContentDatabaseId = scope.Site.ContentDatabaseId,
-            Name = name, TableName = "list_" + id.ToString("N"), Slug = slug, Fields = fields
+            Name = name, Description = Description(request.Description), TableName = "list_" + id.ToString("N"), Slug = slug, Fields = fields
         }, ct);
         return Created(scope, id, slug, name, "lists", fields);
     }
@@ -292,7 +309,7 @@ public static class SiteEndpoints
         await libraries.CreateAsync(new LibraryDefinition
         {
             Id = id, SiteId = scope.Site.Id, SubsiteId = scope.SubsiteId, ContentDatabaseId = scope.Site.ContentDatabaseId,
-            Name = name, Slug = slug, Fields = fields
+            Name = name, Description = Description(request.Description), Slug = slug, Fields = fields
         }, ct);
         return Created(scope, id, slug, name, "libraries", fields);
     }

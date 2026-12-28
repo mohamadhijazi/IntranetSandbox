@@ -3,7 +3,8 @@ import { api } from "./api.js";
 import { field, grid, check, select, button, row, save, alert, note, form, split } from "./ui.js";
 
 const root = "/api/v1/admin/settings";
-const titles = { Microsoft: "Microsoft Entra ID", Google: "Google", Oidc: "OpenID Connect", OAuth2: "OAuth 2.0",
+const titles = { Microsoft: "Microsoft work or personal account", Google: "Google", Oidc: "OpenID Connect", OAuth2: "OAuth 2.0",
+  Saml: "SAML 2.0", Ldap: "LDAP or Active Directory",
   bedrock: "Amazon Bedrock", openai: "OpenAI", grok: "Grok", groq: "Groq", claude: "Claude", deepseek: "DeepSeek", gemini: "Gemini", ollama: "Ollama" };
 export const Integrations = {
   setup() {
@@ -11,7 +12,8 @@ export const Integrations = {
     function choose(section, i = 0) {
       tab.value = section;
       index.value = i;
-      const item = section === "smtp" || section === "malware" || section === "uploads" ? state.value[section]
+      const item = section === "chat" ? { enabled:state.value.chatEnabled } :
+        section === "smtp" || section === "malware" || section === "uploads" ? state.value[section]
         : state.value[section][i];
       model.value = { ...item, domains: item.allowedRecipientDomains?.join(", "), models: item.allowedModels?.join(", "),
         allowedExt: item.allowedExtensions?.join(", "), blockedExt: item.blockedExtensions?.join(", ") };
@@ -30,6 +32,7 @@ export const Integrations = {
         let url = root + "/" + tab.value;
         let body;
         if (tab.value === "login") body = { enabled: m.enabled, provider: m };
+        if (tab.value === "chat") body = { enabled: m.enabled };
         if (tab.value === "smtp") body = { ...m, allowedRecipientDomains: split(m.domains) };
         if (tab.value === "malware") body = { ...m };
         if (tab.value === "uploads") body = { allowedExtensions: split(m.allowedExt), blockedExtensions: split(m.blockedExt), maxUploadBytes: Number(m.maxUploadBytes) };
@@ -49,11 +52,30 @@ export const Integrations = {
     }
     function login(m) {
       const oauth = m.type === "OAuth2";
+      if (m.type === "Ldap") return [
+        grid(field(m,"displayName","Sign-in label"),field(m,"host","Directory host",{required:m.enabled}),
+          select(m,"tlsMode","Transport security",[["Ldaps","LDAPS"],["StartTls","StartTLS"]],
+            value => m.port = value === "Ldaps" ? 636 : 389),
+          field(m,"port","Port",{type:"number",min:1,max:65535,required:m.enabled}),
+          field(m,"userDnTemplate","Username template",{required:m.enabled,placeholder:"{0}@example.org"})),
+        note("Use {0} once for the submitted username. LDAPS and StartTLS validate the directory TLS certificate."),
+        check(m,"autoProvision","Create members on first directory sign-in")
+      ];
+      if (m.type === "Saml") return [
+        note("Register this assertion consumer service URL with the identity provider."),
+        h("code",{class:"copy"},location.origin + "/Saml2/Acs"),
+        grid(field(m,"displayName","Sign-in label"),
+          field(m,"serviceProviderEntityId","Service provider entity ID",{type:"url",required:m.enabled}),
+          field(m,"identityProviderEntityId","Identity provider entity ID",{required:m.enabled}),
+          field(m,"metadataLocation","HTTPS metadata URL",{type:"url",required:m.enabled})),
+        row(check(m,"autoProvision","Create members on first SAML sign-in"),
+          check(m,"trustEmailClaim","Trust this provider to verify email ownership"))
+      ];
       return [
         note("Register this redirect URI with the provider."),
         h("code", { class: "copy" }, location.origin + m.callbackPath),
         grid(field(m, "displayName", "Sign-in label", { placeholder: titles[m.type] }),
-          m.type === "Microsoft" && field(m, "tenantId", "Tenant ID or domain", { required: m.enabled }),
+          m.type === "Microsoft" && field(m, "tenantId", "Microsoft audience or tenant", { required: m.enabled }),
           m.type === "Oidc" && field(m, "authority", "Issuer URL", { type: "url", required: m.enabled }),
           ...(oauth ? ["authorizationEndpoint","tokenEndpoint","userInfoEndpoint"].map((key,i) =>
             field(m, key, ["Authorization URL","Token URL","User profile URL"][i], { type: "url", required: m.enabled })) : []),
@@ -61,6 +83,7 @@ export const Integrations = {
           oauth && field(m, "subjectClaim", "User ID field", { placeholder: "id" }),
           oauth && field(m, "emailClaim", "Email field", { placeholder: "email" }),
           field(m, "clientId", "Client ID", { required: m.enabled }), credential(m, "clientSecret", "Client secret")),
+        m.type === "Microsoft" && note("Use common for work, school, Outlook, Hotmail, Live and Microsoft accounts using a Gmail address. Use consumers for personal accounts only. Match the app registration's supported account types."),
         row(check(m, "autoProvision", "Create accounts at first sign-in"),
           (m.type === "Oidc" || oauth) && check(m, "requireVerifiedEmail", "Require verified email for new accounts"))
       ];
@@ -100,13 +123,20 @@ export const Integrations = {
       return form(submit, [
         h("h2", "Connections"),
         note("Default sign-in method · " + state.value.defaultLogin),
-        row(...[["login","Sign-in"],["smtp","SMTP mail"],["malware","Malware scan"],["uploads","File extensions"],["ai","AI providers"]].map(([key,label]) =>
+        row(...[["login","Sign-in"],["smtp","SMTP mail"],["malware","Malware scan"],["uploads","File extensions"],["ai","AI providers"],["chat","Site assistant"]].map(([key,label]) =>
           button(label, () => choose(key), tab.value === key ? "active" : "", busy.value))),
         Array.isArray(items) && row(...items.map((item,i) => button((item.enabled ? "● " : "") + titles[item.type || item.id],
           () => choose(tab.value,i), i === index.value ? "active" : "", busy.value))),
-        tab.value !== "uploads" && check(m, "enabled", tab.value === "malware" ? "Enable malware scanning" : "Enable " + (titles[m.type || m.id] || "mail delivery")),
-        ...(tab.value === "login" ? login(m) : tab.value === "smtp" ? smtp(m) : tab.value === "malware" ? malware(m) : tab.value === "uploads" ? uploads(m) : ai(m)),
-        note("Credentials are encrypted in the database vault. Changing the destination or account requires a new credential."),
+        tab.value !== "uploads" && check(m, "enabled", tab.value === "chat" ? "Enable chat and application building in sites and subsites" :
+          tab.value === "malware" ? "Enable malware scanning" : "Enable " + (titles[m.type || m.id] || "mail delivery")),
+        ...(tab.value === "login" ? login(m) : tab.value === "smtp" ? [smtp(m)] : tab.value === "malware" ? malware(m) :
+          tab.value === "uploads" ? uploads(m) : tab.value === "chat" ? [] : [ai(m)]),
+        tab.value === "chat" ? note(state.value.ai.some(p => p.enabled && p.allowedModels.length)
+          ? "The assistant uses enabled models, published skills and each user's site permissions. Switching it off leaves published apps and scheduled jobs available."
+          : "Configure an AI provider and approve at least one model to make the assistant visible.") :
+        tab.value === "login" && (m.type === "Saml" || m.type === "Ldap") ?
+          note("Provider settings are stored in the database. Sign-in remains subject to provider trust and local account policy.") :
+          note("Credentials are encrypted in the database vault. Changing the destination or account requires a new credential."),
         alert(error.value), row(save("Save settings", busy.value), h("span", { role: "status" }, message.value))
       ]);
     };

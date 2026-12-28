@@ -48,7 +48,7 @@ export const Accounts = {
       ])]),
       h("details",[h("summary","Content databases"),form(register,[
         ...databases.value.map(d => h("strong",d.name + (d.isDefault ? " · Default" : ""))),
-        note("Register a dedicated database for new sites. The application installs its tables and stores the connection in the encrypted vault."),
+        note("Register a dedicated database for new sites. The application installs its tables and stores the connection in the encrypted vault. Production server databases require PostgreSQL SSL Mode=VerifyFull, MySQL SslMode=VerifyFull, or SQL Server Encrypt=Mandatory/Strict with TrustServerCertificate=False."),
         grid(field(database.value,"name","Display name",{required:true}),
           select(database.value,"provider","Database engine",["Sqlite","SqlServer","Postgres","MySql"]),
           field(database.value,"connectionString",database.value.provider === "Sqlite" ? "Database file name" : "Connection string",

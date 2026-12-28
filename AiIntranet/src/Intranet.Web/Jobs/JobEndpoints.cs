@@ -72,7 +72,7 @@ public sealed class JobAccess(SiteScope site, ScheduledJobStore store, JobAction
         if (http.Request.RouteValues["appId"] is string key)
         {
             _app = Guid.Parse(key);
-            await actions.RequirePublishedAppAsync(site.Site.Id, site.SubsiteId, _app.Value, http.RequestAborted);
+            await actions.RequirePublishedAppAsync(site.Site.Id, site.SubsiteId, _app.Value, _actor, http.RequestAborted);
         }
     }
 
@@ -107,7 +107,7 @@ public sealed class JobAccess(SiteScope site, ScheduledJobStore store, JobAction
         var job = new ScheduledJob(Guid.NewGuid(), site.Site.Id, site.SubsiteId, _app, _actor,
             definition with { Name = definition.Name.Trim() }, now, next)
         {
-            State = definition.Action == "RunApprovedAiPrompt" ? "PendingApproval" : "Enabled",
+            State = definition.Action is "RunApprovedAiPrompt" or "InvokeConnector" ? "PendingApproval" : "Enabled",
             TokenPrefix = _prefix
         };
         await actions.ProcessAsync(job, null, ct);

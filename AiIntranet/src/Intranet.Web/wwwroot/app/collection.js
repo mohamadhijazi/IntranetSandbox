@@ -7,9 +7,10 @@ import { Access } from "./access.js";
 const Explorer = {
   props: ["tree","item","canWrite","close"],
   setup(props) {
-    const webDavUrl = location.origin + "/webdav" + props.item.path + "/";
+    const mount = "/webdav" + props.item.path;
+    const webDavUrl = location.origin + mount + "/";
     const share = "\\\\" + location.hostname + "@SSL" + (location.port ? "@" + location.port : "") +
-      "\\DavWWWRoot\\explorer" + props.item.path.replaceAll("/","\\");
+      "\\DavWWWRoot" + mount.replaceAll("/","\\");
     const mapCommand = `net use Z: "${share}" * /user:YOUR_USERNAME /persistent:no`;
     const enabled = location.protocol === "https:";
     const user = ref(), token = ref(""), busy = ref(false), message = ref(""), error = ref("");
@@ -36,11 +37,12 @@ const Explorer = {
     return () => h("section",{class:"card editor"},[
       h("h2","Open in File Explorer"),
       !enabled && alert("Connect to this intranet over HTTPS to use WebDAV."),
-      note("On Windows, start the WebClient service and paste this path in the File Explorer address bar."),
+      note("Start the Windows WebClient service, then paste the complete path below in the File Explorer address bar. Keep the \\webdav segment."),
       h("code",{class:"copy"},share),
       row(button("Copy Explorer path",() => copy(share),"primary",!enabled),button("Copy WebDAV URL",() => copy(webDavUrl),"",!enabled)),
       note("If Explorer reuses old credentials, run this in PowerShell. Replace YOUR_USERNAME with your sign-in name and enter the site token when prompted."),
       h("code",{class:"copy"},mapCommand),button("Copy mapping command",() => copy(mapCommand),"",!enabled),
+      location.hostname === "localhost" && note("For local development, Windows must trust the HTTPS development certificate. Run dotnet dev-certs https --trust in PowerShell if Explorer cannot find the path."),
       h("p",["Sign in as ",h("strong",user.value?.name)," with a site access token as the password."]),
       note("The token lasts 30 days and follows your permissions on this site. Revoke it from your profile. Uploads and file moves create drafts. Required metadata must have defaults for new Explorer uploads."),
       !token.value && props.canWrite && check(config.value,"write","Allow changes through WebDAV"),
@@ -65,7 +67,7 @@ export const Collection = {
       run(async () => {
         const types = files ? null : await api(props.tree.apiUrl + "/columns");
         settings.value = {
-          name:schema.value.name, types,
+          name:schema.value.name, description:schema.value.description || "", types,
           fields:schema.value.fields.map(f => ({...f, choices:["Choice","MultiChoice"].includes(f.type)
             ? JSON.parse(f.allowedChoicesJson).join("\n") : undefined}))
         };
@@ -143,11 +145,14 @@ export const Collection = {
     }
     function actions(item) {
       const draft = status(item) === "Draft";
+      const app = files && ["index.html","info.md","reference.md"].includes(item.fileName) && props.tree.apps.find(a =>
+        a.libraryId === props.item.id && item.folderPath === "/app-" + a.id.replaceAll("-",""));
       return row(
         files && h("a",{class:"button",href:address(item.id) + "/download?preview=" + preview.value},"Download"),
-        can("Edit") && preview.value && button(files ? "Replace" : "Edit",() => edit(item),"quiet"),
+        app && link(app.path + (draft && app.hasDraft ? "?preview=true" : ""),draft && app.hasDraft ? "Review app draft" : "Open app","button"),
+        !app && can("Edit") && preview.value && button(files ? "Replace" : "Edit",() => edit(item),"quiet"),
         !files && draft && can("Edit") && button("Request review",() => mutate(item,"review"),"quiet",busy.value),
-        can("ApprovePublish") && ["Draft","InReview"].includes(status(item)) && button("Publish",() => mutate(item,"publish"),"primary",busy.value),
+        !app && can("ApprovePublish") && ["Draft","InReview"].includes(status(item)) && button("Publish",() => mutate(item,"publish"),"primary",busy.value),
         can("ManagePermissions") && button("Permissions",() => permissions(item),"quiet"),
         files && can("Delete") && button("Remove",() => mutate(item,"delete"),"danger",busy.value));
     }
@@ -235,7 +240,7 @@ export const Collection = {
       if (panel.value === "editor") return editForm();
       if (panel.value === "folder") return folderForm();
       if (panel.value === "settings") return form(() => run(async () => {
-        const body = {name:settings.value.name};
+        const body = {name:settings.value.name,description:settings.value.description};
         if (!files) {
           const removed = schema.value.fields.filter(f => !settings.value.fields.some(c => c.id === f.id));
           if (removed.length && !window.confirm("Remove these columns and their stored SQL values? Historical versions will be retained.\n\n" +
@@ -251,6 +256,7 @@ export const Collection = {
       }),[
         h("h2",files ? "Library settings" : "List settings"),
         control("Name",h("input",{value:settings.value.name,required:true,maxlength:256,onInput:e => settings.value.name = e.target.value})),
+        control("Description for users and the site assistant",h("textarea",{value:settings.value.description,rows:3,maxlength:4000,onInput:e => settings.value.description = e.target.value})),
         !files && note("Edit display labels and rules here. Existing API keys and types stay fixed to preserve item data."),
         !files && columns(settings.value.fields,settings.value.types,props.tree,true),
         alert(error.value),row(save("Save",busy.value),button("Cancel",() => close()))

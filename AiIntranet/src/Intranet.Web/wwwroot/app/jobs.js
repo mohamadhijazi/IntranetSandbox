@@ -5,7 +5,8 @@ import { editor, optionsFor, serialize } from "./columns.js";
 
 const actions = {
   SendEmailNotification:"Email notification", CreateListItem:"Create list draft",
-  UpdateListItem:"Update list draft", RunApprovedAiPrompt:"AI prompt for approval"
+  UpdateListItem:"Update list draft", RunApprovedAiPrompt:"AI prompt for approval",
+  InvokeConnector:"Connector operation for approval"
 };
 const time = value => value ? new Date(value).toISOString().replace("T"," ").slice(0,19) : "—";
 const schedule = d => d.cron || (d.intervalMinutes ? "Every " + d.intervalMinutes + " min" : "Once");
@@ -15,7 +16,7 @@ export const Jobs = {
   setup(props) {
     const url = props.admin ? "/api/v1/admin/jobs" : props.tree.apiUrl + "/jobs";
     const jobs = ref([]), selected = ref(""), runs = ref([]), model = ref(null);
-    const fields = ref([]), options = ref({}), isAdmin = ref(false), poll = ref();
+    const fields = ref([]), options = ref({}), isAdmin = ref(false), poll = ref(), connectors = ref([]);
     const busy = ref(false), error = ref(""), status = ref("");
     let timer;
     async function work(task) {
@@ -34,7 +35,10 @@ export const Jobs = {
     onMounted(() => {
       work(async () => {
         await refresh();
-        if (!props.admin) isAdmin.value = (await api("/api/v1/auth/me")).roles.includes("GlobalAdmin");
+        if (!props.admin) {
+          isAdmin.value = (await api("/api/v1/auth/me")).roles.includes("GlobalAdmin");
+          connectors.value = await api(props.tree.apiUrl + "/connectors");
+        }
       });
       timer = setInterval(() => {
         if (!document.hidden && !model.value && !error.value && jobs.value.some(j => j.running || j.queuedTrigger || j.state === "Enabled" && Date.parse(j.nextRunUtc) <= Date.now()))
@@ -45,7 +49,8 @@ export const Jobs = {
 
     function create() {
       fields.value = [];
-      model.value = { name:"", timing:"Cron", cron:"0 9 * * MON-FRI", intervalMinutes:60, action:"SendEmailNotification", values:{} };
+      model.value = { name:"", timing:"Cron", cron:"0 9 * * MON-FRI", intervalMinutes:60,
+        action:"SendEmailNotification", values:{}, connectorInput:"{}" };
     }
     function chooseList(id) {
       fields.value = [];
@@ -69,6 +74,11 @@ export const Jobs = {
           Object.assign(body,{subject:m.subject, body:m.body, recipients:split(m.recipients)});
         } else if (m.action === "RunApprovedAiPrompt") {
           Object.assign(body,{provider:m.provider, model:m.model, prompt:m.prompt});
+        } else if (m.action === "InvokeConnector") {
+          const connectorInput = JSON.parse(m.connectorInput);
+          if (!connectorInput || typeof connectorInput !== "object" || Array.isArray(connectorInput))
+            throw new Error("Connector input must be a JSON object.");
+          Object.assign(body,{connectorId:m.connectorId, connectorOperation:m.connectorOperation, connectorInput});
         } else {
           body.listId = m.listId;
           body.fields = serialize(fields.value, m.values);
@@ -83,6 +93,7 @@ export const Jobs = {
     function creator(m) {
       const update = m.action === "UpdateListItem";
       const models = props.providers.find(p => p.id === m.provider)?.models || [];
+      const operations = connectors.value.find(c => c.id === m.connectorId)?.operations || [];
       return form(submit,[
         h("h3","New scheduled job"),
         grid(field(m,"name","Job name",{required:true,maxlength:120}),
@@ -102,6 +113,13 @@ export const Jobs = {
             models.length ? select(m,"model","Model",models.map(id=>[id,id])) : field(m,"model","Model",{required:true})) :
             note("Ask an administrator to enable an AI provider."),
           field(m,"prompt","Prompt",{rows:5,required:true,maxlength:16000})
+        ] : m.action === "InvokeConnector" ? [
+          note("A global administrator must approve this schedule. The connector must stay enabled and accessible to you at every run."),
+          connectors.value.length ? grid(
+            select(m,"connectorId","Connector",connectors.value.map(c => [c.id,c.name]), () => m.connectorOperation=""),
+            select(m,"connectorOperation","Operation",operations.map(o => [o.name,o.name]))) :
+            note("Ask an administrator to enable a connector at this site."),
+          field(m,"connectorInput","Input JSON",{rows:8,required:true})
         ] : [
           grid(select(m,"listId","List",props.tree.lists.map(l=>[l.id,l.title]),chooseList),
             update && field(m,"itemId","Item ID",{required:true})),
@@ -109,13 +127,15 @@ export const Jobs = {
           grid(...fields.value.map(f=>editor(update ? {...f,isRequired:false} : f,m.values,options.value)))
         ],
         alert(error.value),
-        row(save("Schedule job",busy.value || (m.action === "RunApprovedAiPrompt" && !props.providers.length)),
+        row(save("Schedule job",busy.value || (m.action === "RunApprovedAiPrompt" && !props.providers.length) ||
+          (m.action === "InvokeConnector" && !connectors.value.length)),
           button("Cancel",()=>{ model.value=null; error.value=""; },"",busy.value))
       ]);
     }
     function change(j, command) {
       if (command === "delete" && !window.confirm("Delete this schedule and its run history?")) return;
-      if (command === "approve" && !window.confirm("Approve this prompt and its schedule?\n\n" + j.definition.prompt)) return;
+      if (command === "approve" && !window.confirm("Approve this action and its schedule?\n\n" +
+          JSON.stringify(j.definition,null,2))) return;
       work(async () => {
         const target = url + "/" + j.id;
         await api(command === "delete" ? target : target + "/" + command, {method:command === "delete" ? "DELETE" : "POST"});
@@ -144,7 +164,7 @@ export const Jobs = {
         row(h("h2",props.admin ? "Scheduled jobs across sites" : "Scheduled jobs"),
           !props.admin && props.tree.permissions.includes("Create") && !model.value && button("New job",create,"primary",busy.value),
           button("Refresh",()=>work(refresh),"",busy.value), props.close && button("Back to site",props.close)),
-        note(props.admin ? "Create jobs from a site. Open Details to review a pending prompt before approval." :
+        note(props.admin ? "Create jobs from a site. Open Details to review a pending action before approval." :
           "Jobs run with your current permissions. All times are UTC."),
         poll.value && note("Configured mode " + poll.value.configuredMode + " · Last scheduler check " +
           (poll.value.lastPollUtc ? time(poll.value.lastPollUtc) + " UTC (" + poll.value.lastWorkerMode + ")" : "pending")),
