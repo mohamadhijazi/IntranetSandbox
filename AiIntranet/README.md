@@ -6,18 +6,10 @@ AI Intranet is a governed, ASP.NET Core and pure Vue.js intranet application for
 
 > **YouTube video placeholder:** The initiative overview video will be added here after it is uploaded to YouTube.
 
-<!-- Replace this placeholder with the YouTube embed when the video is available:
-<iframe
-  width="560"
-  height="315"
-  src="https://www.youtube.com/embed/YOUTUBE_VIDEO_ID"
-  title="AI Intranet initiative overview"
-  frameborder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-  referrerpolicy="strict-origin-when-cross-origin"
-  allowfullscreen>
-</iframe>
--->
+## 🎬 Watch Demo
+
+[![Watch ](https://img.youtube.com/vi/oMN04dQ9QEY/maxresdefault.jpg)](https://www.youtube.com/watch?v=oMN04dQ9QEY)
+
 
 ## Executive Business Summary
 
