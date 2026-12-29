@@ -12,6 +12,7 @@ public sealed class TemplateRecord
     public bool Shared { get; init; }
     public bool IncludeContent { get; init; }
     public string Summary { get; init; } = "Site settings";
+    public TemplatePreview[] Preview { get; init; } = [];
     public required long Length { get; set; }
     public required string Sha256 { get; set; }
     public DateTimeOffset CreatedUtc { get; init; }

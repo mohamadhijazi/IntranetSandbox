@@ -18,7 +18,8 @@ public sealed class TemplateCapture(ISubsiteStore subsites, IListDefinitionStore
         var site = scope.Site;
         var level = scope.List != null ? "List" : scope.Library != null ? "Library" : "Site";
         await permissions.RequireAsync(scope, level == "Site" ? PermissionMask.ManageSite : PermissionMask.ManageList, ct);
-        var root = new TemplateNode(scope.Id, null, scope.Title, scope.Ancestors.LastOrDefault()?.Slug ?? site.Slug);
+        var root = new TemplateNode(scope.Id, null, scope.Title, scope.Ancestors.LastOrDefault()?.Slug ?? site.Slug)
+            { SourcePath = scope.Path };
         var package = new TemplatePackage(level, content, [root],
             level == "Site" && scope.SubsiteId == null ? site.Description : null, site.DefaultLocale, site.EnabledLocalesJson);
         if (scope.List != null) root.Collections.Add(await ListAsync(scope.List));
@@ -36,7 +37,8 @@ public sealed class TemplateCapture(ISubsiteStore subsites, IListDefinitionStore
                 Guid? subsite = node.Id == site.Id ? null : node.Id;
                 foreach (var child in children.Where(s => s.ParentSubsiteId == subsite))
                     if (await CanRead(child.Id))
-                        package.Nodes.Add(new(child.Id, node.Id, child.Title, child.Slug));
+                        package.Nodes.Add(new TemplateNode(child.Id, node.Id, child.Title, child.Slug)
+                            { SourcePath = node.SourcePath + "/subsites/" + child.Slug });
                 foreach (var list in definitions.Where(l => l.SubsiteId == subsite))
                     if (await CanRead(list.Id)) node.Collections.Add(await ListAsync(list));
                 foreach (var library in documents.Where(l => l.SubsiteId == subsite))

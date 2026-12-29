@@ -1,0 +1,16 @@
+name: ai-intranet-sqlite
+
+services:
+  init:
+    extends: { file: trial/common.yml, service: init }
+  web:
+    extends: { file: trial/common.yml, service: web }
+    environment:
+      Database__Provider: Sqlite
+      Authentication__CookieSuffix: sqlite
+    ports:
+      - "127.0.0.1:${SQLITE_HTTPS_PORT:-7445}:8443"
+
+volumes:
+  app_data:
+  web_keys:

@@ -47,17 +47,31 @@ export async function api(path, { method = "GET", body, headers = {}, etag = fal
 }
 
 export async function uploadFile(url, file, progress = () => {}, metadata = {}, method = "POST", folderPath = "/") {
+  return sendUpload(url, method, file, progress, {
+    "X-File-Name": encodeURIComponent(file.name),
+    "X-Folder-Path": encodeURIComponent(folderPath || "/"),
+    "X-File-Metadata": encodeURIComponent(JSON.stringify(metadata)),
+    "Content-Type": "application/octet-stream"
+  });
+}
+
+export function uploadFiles(url, entries, folderPath, progress) {
+  const form = new FormData();
+  form.append("folderPath", folderPath);
+  form.append("metadata", JSON.stringify(entries.map(entry => entry.metadata)));
+  for (const entry of entries) form.append("files", entry.file, entry.file.name);
+  return sendUpload(url, "POST", form, progress);
+}
+
+function sendUpload(url, method, body, progress, headers = {}) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open(method, withLocale(url));
     request.withCredentials = true;
     request.setRequestHeader("X-Correlation-Id", newId());
-    request.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
-    request.setRequestHeader("X-Folder-Path", encodeURIComponent(folderPath || "/"));
-    request.setRequestHeader("X-File-Metadata", encodeURIComponent(JSON.stringify(metadata)));
-    request.setRequestHeader("Content-Type", "application/octet-stream");
+    for (const [name,value] of Object.entries(headers)) request.setRequestHeader(name,value);
     request.upload.onprogress = event => { if (event.lengthComputable) progress(Math.round(event.loaded * 100 / event.total)); };
-    request.onerror = () => reject(new Error("Upload failed"));
+    request.onabort = request.onerror = () => reject(new Error("Upload failed"));
     request.onload = () => {
       if (request.status < 200 || request.status >= 300) {
         let problem;
@@ -66,7 +80,7 @@ export async function uploadFile(url, file, progress = () => {}, metadata = {}, 
       }
       try { resolve(request.responseText ? JSON.parse(request.responseText) : null); } catch { reject(new Error("Invalid upload response")); }
     };
-    getCsrfToken().then(token => { request.setRequestHeader("X-CSRF-Token", token); request.send(file); }).catch(reject);
+    getCsrfToken().then(token => { request.setRequestHeader("X-CSRF-Token", token); request.send(body); }).catch(reject);
   });
 }
 

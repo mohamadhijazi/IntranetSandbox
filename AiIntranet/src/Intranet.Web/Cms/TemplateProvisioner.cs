@@ -23,6 +23,18 @@ public sealed class TemplateProvisioner(ISubsiteStore subsites, IDynamicListMigr
         var appAssets = nodes.SelectMany(n => n.Apps).SelectMany(a => a.Files).Select(f => f.VersionId).ToHashSet();
         var appFolders = nodes.SelectMany(n => n.Apps).ToDictionary(a => $"app-{a.Id:N}", a => $"app-{plan.Map(a.Id):N}");
         string Folder(string path) => appFolders.GetValueOrDefault(path.Trim('/'), path.Trim('/'));
+        string RebindLinks(string text)
+        {
+            if (nodes[0].SourcePath is { Length: > 0 } original)
+                text = text.Replace(original + "/", target.Path + "/", StringComparison.Ordinal);
+            foreach (var pair in appFolders) text = text.Replace(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase);
+            foreach (var node in nodes)
+            {
+                foreach (var id in node.Collections.Select(c => c.Id).Concat(node.Apps.Select(a => a.Id)))
+                    text = text.Replace(id.ToString("D"), plan.Map(id).ToString("D"), StringComparison.OrdinalIgnoreCase);
+            }
+            return text;
+        }
         foreach (var node in nodes)
         {
             if (node.ParentId is not Guid parentId) continue;
@@ -91,8 +103,17 @@ public sealed class TemplateProvisioner(ISubsiteStore subsites, IDynamicListMigr
             }
             var library = destinations[source.Id];
             await using var input = plan.Open(file);
+            // Rebind links in app source and its two Markdown documents only. Ordinary files remain byte-identical.
+            using var adjusted = appAssets.Contains(file.VersionId) ? new MemoryStream() : null;
+            if (adjusted != null)
+            {
+                using var reader = new StreamReader(input, Encoding.UTF8, leaveOpen: true);
+                var text = RebindLinks(await reader.ReadToEndAsync(ct));
+                await adjusted.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
+                adjusted.Position = 0;
+            }
             var uploaded = await uploads.UploadAsync(library.Id, null, target.Actor, file.Name, "application/octet-stream",
-                file.Length, input, ct, "/" + Folder(file.Folder), values);
+                adjusted?.Length ?? file.Length, adjusted ?? input, ct, "/" + Folder(file.Folder), values);
             plan.Ids.Add(row.Id, uploaded.Item.Id);
             plan.Ids.Add(file.VersionId, uploaded.Version.Id);
             if (appAssets.Contains(file.VersionId))
@@ -121,13 +142,14 @@ public sealed class TemplateProvisioner(ISubsiteStore subsites, IDynamicListMigr
             if (!plan.WithContent) continue;
             foreach (var page in node.Pages)
             {
-                var revision = new PageRevision(1, page.Title, page.Body, target.Actor, DateTimeOffset.UtcNow, page.Translations, true);
+                var revision = new PageRevision(1, page.Title, RebindLinks(page.Body), target.Actor, DateTimeOffset.UtcNow,
+                    page.Translations?.ToDictionary(t => t.Key, t => RebindLinks(t.Value)), true);
                 var created = new CmsPage(Guid.NewGuid(), target.Site.Id, scope.Id, page.Slug, [revision]);
                 await store.SavePageAsync(created, ct);
                 await search.IndexDocumentAsync(new SearchDocument
                 {
                     Id = created.Id, ResourceId = created.Id, ParentResourceId = scope.Id, SiteId = target.Site.Id,
-                    Title = page.Title, Text = page.Body, ResourceType = "Page", PublishStatus = "Published", UpdatedUtc = revision.UpdatedUtc
+                    Title = page.Title, Text = revision.Body, ResourceType = "Page", PublishStatus = "Published", UpdatedUtc = revision.UpdatedUtc
                 }, ct);
             }
             // Copied executable content must be reviewed in the destination before activation.

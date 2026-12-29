@@ -3,10 +3,17 @@ using Intranet.Domain.Enums;
 
 namespace Intranet.Domain.Entities;
 
+public sealed record TemplatePreview(string Kind, string Name, string[] Columns);
+
 // Portable snapshots deliberately omit access grants, users, storage settings and connections.
 public sealed record TemplatePackage(string Kind, bool IncludeContent, List<TemplateNode> Nodes,
     string? Description = null, string DefaultLocale = "en-US", string EnabledLocalesJson = "[\"en-US\"]")
 {
+    // Keep a small preview in the catalog so browsing never reads a package's binary data.
+    public TemplatePreview[] Preview() => Nodes.SelectMany(n => n.Collections.Select(c =>
+        new TemplatePreview(c.Kind, n.ParentId.HasValue ? n.Title + " / " + c.Name : c.Name,
+            c.Fields.Take(16).Select(f => f.Label ?? f.InternalName).ToArray()))).Take(12).ToArray();
+
     public string Summary()
     {
         var parts = new List<string>();
@@ -33,6 +40,7 @@ public sealed record TemplatePackage(string Kind, bool IncludeContent, List<Temp
 
 public sealed record TemplateNode(Guid Id, Guid? ParentId, string Title, string Slug)
 {
+    public string? SourcePath { get; init; }
     public List<TemplateCollection> Collections { get; init; } = [];
     public List<TemplatePage> Pages { get; init; } = [];
     public List<TemplateSkill> Skills { get; init; } = [];

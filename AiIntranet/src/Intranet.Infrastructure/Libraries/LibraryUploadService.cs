@@ -60,6 +60,8 @@ public sealed class LibraryUploadService(ILibraryStore libraries, IStorageProvid
         if (policy.AllowedExtensions is { Length: > 0 } allowed &&
             !allowed.Contains(extension, StringComparer.OrdinalIgnoreCase))
             throw new FileUploadRejectedException("EXTENSION_NOT_ALLOWED", "This file extension is not in the administrator-approved whitelist.");
+        if (contentLength > policy.MaxUploadBytes)
+            throw new FileUploadRejectedException("FILE_SIZE_INVALID", "The file exceeds the configured upload limit.");
         var (mime, scanSource) = await DetermineMimeAsync(source, extension, claimedContentType, ct);
         source = scanSource;
         var declaredSize = source.CanSeek ? source.Length - source.Position : contentLength is > 0 ? contentLength : null;
@@ -93,6 +95,12 @@ public sealed class LibraryUploadService(ILibraryStore libraries, IStorageProvid
             if (declaredSize.HasValue && declaredSize.Value >= 0 && tee.BytesRead != declaredSize.Value)
                 throw new FileUploadRejectedException("FILE_SIZE_MISMATCH",
                     $"The received file length ({tee.BytesRead} bytes) did not match the declared size ({declaredSize.Value} bytes).");
+
+            var currentStorage = await libraries.GetUsageAsync(library, ct);
+            var itemCount = await libraries.GetItemCountAsync(library, ct);
+            var fileCount = await libraries.GetFileCountAsync(library, ct);
+            await quotas.EnsureWithinQuotaAsync(library.Id, currentStorage, itemCount, fileCount, 0,
+                size, addingItem: itemId is null, addingFile: true, addingVersion: itemId is not null, ct);
         }
         catch (Exception exception)
         {
@@ -105,12 +113,6 @@ public sealed class LibraryUploadService(ILibraryStore libraries, IStorageProvid
                     new { Error = exception.GetType().Name, exception.Message });
             throw;
         }
-
-        var currentStorage = await libraries.GetUsageAsync(library, ct);
-        var itemCount = await libraries.GetItemCountAsync(library, ct);
-        var fileCount = await libraries.GetFileCountAsync(library, ct);
-        await quotas.EnsureWithinQuotaAsync(library.Id, currentStorage, itemCount, fileCount, 0,
-            size, addingItem: itemId is null, addingFile: true, addingVersion: itemId is not null, ct);
 
         var major = currentItem?.CurrentPublishedVersionId is { } publishedId
             ? (await libraries.GetVersionAsync(library, publishedId, ct))?.MajorVersion ?? 0

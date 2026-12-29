@@ -102,7 +102,10 @@ public static class WebDavEndpointExtensions
         }
         var existing = latest.FirstOrDefault(f => Names.Equals(Full(f), path))
             ?? published.FirstOrDefault(f => Names.Equals(Full(f), path));
-        var file = visible.FirstOrDefault(f => Names.Equals(Full(f), path)) ?? existing;
+        // An occupied name can belong to a restricted item or an unpublished draft.
+        // Use the same authorized version for a direct path as for directory discovery.
+        var file = visible.FirstOrDefault(f => Names.Equals(Full(f), path));
+        if (file is null && existing is not null) return Results.NotFound();
         var occupied = latest.Any(f => Names.Equals(Full(f), path));
         var folder = folders.Contains(path);
         if (request.Headers.IfNoneMatch.Contains("*") && (folder || occupied)) return Results.StatusCode(412);
@@ -184,7 +187,8 @@ public static class WebDavEndpointExtensions
             case "PUT":
             {
                 if (folder || !folders.Contains(parent) || occupied && file is null) return Results.Conflict();
-                if (existing is not null && !latest.Any(v => v.Id == existing.Id)) return Results.StatusCode(412);
+                if (file is not null && (file.Id != existing?.Id || !latest.Any(v => v.Id == file.Id)))
+                    return Results.StatusCode(412);
                 var contentType = request.ContentType ?? "application/octet-stream";
                 var contentLength = request.ContentLength is > 0 ? request.ContentLength : null;
                 var transferEncoding = request.Headers.TransferEncoding.ToString();
@@ -207,7 +211,7 @@ public static class WebDavEndpointExtensions
                 body.Position = 0;
                 contentLength = body.Length;
                 context.Response.Headers["X-DAV-Bytes-Received"] = body.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var uploaded = await uploads.UploadAsync(library.Id, existing?.LibraryItemId, actor, path.Split('/')[^1],
+                var uploaded = await uploads.UploadAsync(library.Id, file?.LibraryItemId, actor, path.Split('/')[^1],
                     contentType, contentLength, body, ct, "/" + parent);
                 context.Response.Headers.ETag = Tag(uploaded.Version);
                 return Results.StatusCode(existing is null ? 201 : 204);
@@ -218,6 +222,8 @@ public static class WebDavEndpointExtensions
                 if (!TryDestinationPath(request, root, out var targetPath)) return Results.BadRequest();
                 var destination = targetPath[(root.Length + 1)..];
                 if (destination.Length == 0 || InvalidPath(destination)) return Results.BadRequest();
+                if (folder && (path.Length == 0 || destination.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+                    return Results.StatusCode(403);
                 if (!folders.Contains(Parent(destination))) return Results.Conflict();
                 if (folders.Contains(destination) || latest.Concat(published).Any(v => Names.Equals(Full(v), destination)))
                     return Results.StatusCode(412);
@@ -225,6 +231,10 @@ public static class WebDavEndpointExtensions
                 {
                     if (!folder) return Results.NotFound();
                     await permissions.RequireAsync(scope, PermissionMask.Create, ct);
+                    var children = visible.Where(v => Full(v).StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).ToArray();
+                    var readable = children.Select(v => v.LibraryItemId).ToHashSet();
+                    if (latest.Any(v => Full(v).StartsWith(path + "/", StringComparison.OrdinalIgnoreCase) &&
+                        !readable.Contains(v.LibraryItemId))) return Results.StatusCode(403);
                     var affectedFolders = folders.Where(f =>
                         Names.Equals(f, path) || f.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).ToArray();
                     if (affectedFolders.Length == 0) return Results.NotFound();
@@ -234,7 +244,7 @@ public static class WebDavEndpointExtensions
                         var copiedFolder = suffix.Length == 0 ? destination : destination + "/" + suffix;
                         await store.SetFolderAsync(library.Id, copiedFolder, true, ct);
                     }
-                    foreach (var child in latest.Where(v => Full(v).StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).DistinctBy(v => v.LibraryItemId))
+                    foreach (var child in children)
                     {
                         var suffix = Full(child)[(path.Length + 1)..];
                         var separator = suffix.LastIndexOf('/');
@@ -262,6 +272,17 @@ public static class WebDavEndpointExtensions
                 if (folder)
                 {
                     await permissions.RequireAsync(scope, PermissionMask.Edit | PermissionMask.Delete, ct);
+                    var moving = latest.Concat(published).Where(v =>
+                        Full(v).StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).DistinctBy(v => v.Id).ToArray();
+                    var visibleVersions = visible.Select(v => v.Id).ToHashSet();
+                    foreach (var itemId in moving.Select(v => v.LibraryItemId).Distinct())
+                    {
+                        var item = await libraries.GetItemAsync(library, itemId, ct);
+                        if (item is null || !visibleVersions.Contains(item.LatestVersionId) || item.LegalHold ||
+                            !await permissions.AuthorizeAsync(actor, itemId, PermissionMask.Edit | PermissionMask.Delete, ct) ||
+                            !await retention.CanDeleteAsync(itemId, ct))
+                            return Results.StatusCode(403);
+                    }
                     var affectedFolders = folders.Where(f =>
                         Names.Equals(f, path) || f.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).ToArray();
                     if (affectedFolders.Length == 0) return Results.NotFound();
@@ -272,7 +293,7 @@ public static class WebDavEndpointExtensions
                         await store.SetFolderAsync(library.Id, oldFolder, false, ct);
                         await store.SetFolderAsync(library.Id, newFolder, true, ct);
                     }
-                    foreach (var child in latest.Concat(published).Where(v => Full(v).StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+                    foreach (var child in moving)
                     {
                         var suffix = Full(child)[(path.Length + 1)..];
                         var separator = suffix.LastIndexOf('/');

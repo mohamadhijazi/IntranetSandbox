@@ -125,6 +125,16 @@ else
     builder.Services.AddScoped<IMalwareScanner, ClamAvTcpScanner>();
 builder.Services.AddSingleton<IDatabaseMigrationRunner, DatabaseMigrationRunner>();
 builder.Services.AddIntranetAuthentication(builder.Environment.IsProduction());
+// Browsers share cookies across ports on the same host. Isolate side-by-side installations.
+if (builder.Configuration["Authentication:CookieSuffix"] is { Length: > 0 } cookieSuffix)
+{
+    if (!System.Text.RegularExpressions.Regex.IsMatch(cookieSuffix, @"\A[A-Za-z0-9_-]{1,32}\z"))
+        throw new InvalidOperationException("Invalid authentication cookie suffix.");
+    builder.Services.Configure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
+        "IntranetCookie", options => options.Cookie.Name += "." + cookieSuffix);
+    builder.Services.Configure<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>(options =>
+        options.Cookie.Name = "Intranet.Antiforgery." + cookieSuffix);
+}
 builder.Services.AddAuthentication()
     .AddScheme<AuthenticationSchemeOptions, BasicPatAuthenticationHandler>(BasicPatAuthenticationHandler.ExplorerScheme, _ => { })
     .AddScheme<AuthenticationSchemeOptions, BasicPatAuthenticationHandler>(BasicPatAuthenticationHandler.WebDavScheme, _ => { });
@@ -705,6 +715,7 @@ foreach (var prefix in new[] { "/api/v1/sites/{siteId:guid}", "/api/v1/sites/{si
 {
     var site = app.MapGroup(prefix).RequireAuthorization();
     site.MapCatalog();
+    site.MapTemplateCapture();
     site.MapConnectors();
     site.MapGroup("/jobs").MapJobs();
     site.MapGroup("/apps/{appId:guid}/jobs").MapJobs();
@@ -712,8 +723,11 @@ foreach (var prefix in new[] { "/api/v1/sites/{siteId:guid}", "/api/v1/sites/{si
     MapSiteResources(site);
 }
 
-app.MapPost("/api/v1/sites", async (CreateSiteRequest request, HttpContext context,
-    ISiteCollectionStore sites, IContentDatabaseRegistry databases, IAuditService audit, CancellationToken ct) =>
+app.MapPost("/api/v1/sites", CreateSiteAsync).RequireAuthorization(policy => policy.RequireRole("GlobalAdmin"));
+
+static async Task<IResult> CreateSiteAsync(CreateSiteRequest request, HttpContext context,
+    ISiteCollectionStore sites, IContentDatabaseRegistry databases, IAuditService audit, TemplatePlanner planner,
+    TemplateProvisioner provisioner, CancellationToken ct)
 {
     if (!System.Text.RegularExpressions.Regex.IsMatch(request.Slug, "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["slug"] = ["Use a lowercase DNS-style slug."] });
@@ -721,15 +735,17 @@ app.MapPost("/api/v1/sites", async (CreateSiteRequest request, HttpContext conte
         return Results.Forbid();
     var database = await databases.GetByIdAsync(request.ContentDatabaseId, ct);
     if (database is not { IsActive: true }) return Results.ValidationProblem(new Dictionary<string, string[]> { ["contentDatabaseId"] = ["The content database must exist and be active."] });
+    using var plan = await planner.PrepareAsync(request.TemplateId, "Site", request.IncludeContent, context, null, ct);
     var site = new Intranet.Domain.Entities.SiteCollection
     {
-        Id = Guid.NewGuid(), Slug = SiteEndpoints.Slug(request.Slug), Title = SiteEndpoints.Title(request.Title), Description = request.Description,
-        ContentDatabaseId = database.Id, DefaultLocale = request.DefaultLocale,
-        EnabledLocalesJson = request.EnabledLocalesJson ?? "[\"en-US\"]",
+        Id = Guid.NewGuid(), Slug = SiteEndpoints.Slug(request.Slug), Title = SiteEndpoints.Title(request.Title), Description = request.Description ?? plan?.Package.Description,
+        ContentDatabaseId = database.Id, DefaultLocale = plan?.Package.DefaultLocale ?? request.DefaultLocale,
+        EnabledLocalesJson = request.EnabledLocalesJson ?? plan?.Package.EnabledLocalesJson ?? "[\"en-US\"]",
         CorsAllowedOriginsJson = request.CorsAllowedOriginsJson ?? "[]",
         AllowPublicPublishedRead = request.AllowPublicPublishedRead
     };
     await sites.CreateAsync(site, ownerId, ct);
+    if (plan != null) await provisioner.ApplyAsync(plan, new SiteScope { Site = site, Actor = ownerId }, context.TraceIdentifier, ct);
     await audit.RecordAsync(new Intranet.Domain.Entities.AuditEntry
     {
         Id = Guid.NewGuid(), ActorId = ownerId.ToString("D"), ActorType = "User", Action = "SiteCreated",
@@ -739,7 +755,7 @@ app.MapPost("/api/v1/sites", async (CreateSiteRequest request, HttpContext conte
         TimestampUtc = DateTimeOffset.UtcNow
     }, ct);
     return Results.Created($"/sites/{site.Slug}", new { site.Id, site.Slug, site.Title, path = "/sites/" + site.Slug });
-}).RequireAuthorization(policy => policy.RequireRole("GlobalAdmin"));
+}
 
 app.MapPost("/api/v1/admin/aam", async (CreateAamRequest request, HttpContext context,
     IAlternateAccessMappingStore mappings, IAuditService audit, CancellationToken ct) =>
@@ -788,61 +804,13 @@ app.MapDelete("/api/v1/admin/aam/{id:guid}", async (Guid id, HttpContext context
 
 app.MapAdminSkills();
 
-app.MapPost("/api/v1/sites/{siteId:guid}/templates", async (Guid siteId, CreateTemplateRequest request,
-    ISiteCollectionStore sites, TemplateCapture capture,
-    ITemplateService templates, HttpContext context, CancellationToken ct) =>
-{
-    var site = await sites.GetByIdAsync(siteId, ct) ?? throw new KeyNotFoundException("Site not found.");
-    if (!Guid.TryParse(context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var ownerId))
-        return Results.Forbid();
-    var scope = new SiteScope { Site = site, Actor = ownerId };
-    var package = await capture.CaptureAsync(scope, request.IncludeContent, ct);
-    var template = new Intranet.Domain.Entities.TemplateRecord
-    {
-        Id = Guid.NewGuid(), SourceSiteId = siteId, OwnerId = ownerId, Name = site.Title,
-        Kind = package.Kind, IncludeContent = request.IncludeContent, Summary = package.Summary(),
-        ApprovedBy = ownerId, CreatedUtc = DateTimeOffset.UtcNow, Length = 0, Sha256 = ""
-    };
-    await templates.SaveAsync(template, package, ct);
-    return Results.Created($"/api/v1/templates/{template.Id}/download", new { template.Id, template.Name, template.Length, template.Sha256 });
-}).RequireAuthorization(policy => policy.RequireRole("GlobalAdmin"));
-
-app.MapGet("/api/v1/templates/{templateId:guid}/download", async (Guid templateId, ITemplateService templates, CancellationToken ct) =>
-    Results.Stream(await templates.ReadArchiveAsync(templateId, ct), "application/zip", $"{templateId:D}.zip"))
-    .RequireAuthorization(policy => policy.RequireRole("GlobalAdmin"));
-
-app.MapPost("/api/v1/templates/{templateId:guid}/restore", async (Guid templateId, RestoreTemplateRequest request,
-    ISiteCollectionStore sites, IContentDatabaseRegistry databases, ITemplateRecordStore templateRecords,
-    ITemplateService templates, TemplatePlanner planner, TemplateProvisioner provisioner,
-    HttpContext context, CancellationToken ct) =>
-{
-    if (!Guid.TryParse(context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var ownerId)) return Results.Forbid();
-    if (!System.Text.RegularExpressions.Regex.IsMatch(request.Slug, "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant))
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["slug"] = ["Use a lowercase DNS-style slug."] });
-    var database = await databases.GetByIdAsync(request.ContentDatabaseId, ct);
-    if (database is not { IsActive: true })
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["contentDatabaseId"] = ["The content database must exist and be active."] });
-    if (await templateRecords.GetByIdAsync(templateId, ct) is not { } record)
-        throw new KeyNotFoundException("Template not found.");
-    if (record.Kind != "Site")
-        throw new ValidationException("Choose a template matching the resource being created.");
-
-    var site = new Intranet.Domain.Entities.SiteCollection
-    {
-        Id = Guid.NewGuid(), Slug = SiteEndpoints.Slug(request.Slug), Title = SiteEndpoints.Title(request.Title),
-        Description = record.Description, ContentDatabaseId = database.Id,
-        DefaultLocale = "en-US", EnabledLocalesJson = "[\"en-US\"]", CorsAllowedOriginsJson = "[]",
-        AllowPublicPublishedRead = false
-    };
-    await sites.CreateAsync(site, ownerId, ct);
-    var target = new SiteScope { Site = site, Actor = ownerId };
-    var plan = await planner.PrepareAsync(templateId.ToString("D"), "Site", record.IncludeContent, context, target, ct);
-    if (plan == null) throw new KeyNotFoundException("Template not found.");
-    await provisioner.ApplyAsync(plan, target, context.TraceIdentifier, ct,
-        name: request.Title, slug: request.Slug, description: record.Description);
-    return Results.Accepted($"/sites/{request.Slug}");
-}).RequireAuthorization(policy => policy.RequireRole("GlobalAdmin"));
+app.MapTemplateGallery();
+app.MapPost("/api/v1/templates/{templateId:guid}/restore", (Guid templateId, RestoreTemplateRequest request,
+    HttpContext context, ISiteCollectionStore sites, IContentDatabaseRegistry databases, IAuditService audit,
+    TemplatePlanner planner, TemplateProvisioner provisioner, CancellationToken ct) =>
+    CreateSiteAsync(new CreateSiteRequest(request.Slug, request.Title, request.ContentDatabaseId, null,
+        TemplateId: templateId.ToString("D"), IncludeContent: request.IncludeContent), context, sites, databases, audit,
+        planner, provisioner, ct)).RequireAuthorization(policy => policy.RequireRole("GlobalAdmin"));
 
 app.MapPut("/api/v1/admin/quotas/{resourceId:guid}", async (Guid resourceId, SetQuotaRequest request,
     IQuotaPolicyStore policies, CancellationToken ct) =>
@@ -1030,29 +998,12 @@ static void RunFileMount(IApplicationBuilder files, string basicScheme)
 
 static void MapItems(RouteGroupBuilder group)
 {
-    group.MapPost("/libraries/{libraryId:guid}/items", async (Guid libraryId, HttpContext context,
-        ILibraryUploadService uploads, PortalStore store, CancellationToken ct) =>
-    {
-        if (!TryUserId(context, out var userId)) return Results.Unauthorized();
-        var name = Uri.UnescapeDataString(context.Request.Headers["X-File-Name"].ToString());
-        var rawFolder = Uri.UnescapeDataString(context.Request.Headers["X-Folder-Path"].ToString()).Trim('/');
-        if (rawFolder.Length > 0)
-        {
-            if (rawFolder.Length > 1024 || rawFolder.Split('/').Any(s => s.Length is 0 or > 255 || s.EndsWith('.') || s.EndsWith(' ') || s.Any(char.IsControl) || s.IndexOfAny(['\\', ':', '*', '?', '"', '<', '>', '|']) >= 0))
-                return Results.BadRequest(new { code = "INVALID_FOLDER_PATH" });
-            var existing = await store.FoldersAsync(libraryId, ct);
-            if (!existing.Contains(rawFolder, StringComparer.OrdinalIgnoreCase))
-                return Results.NotFound(new { code = "FOLDER_NOT_FOUND", detail = "Create the folder before uploading into it." });
-        }
-        var folderPath = "/" + rawFolder;
-        var uploaded = await uploads.UploadAsync(libraryId, null, userId, name, context.Request.ContentType ?? "application/octet-stream",
-            context.Request.ContentLength, context.Request.Body, ct, folderPath: folderPath, metadata: ContentEndpoints.Metadata(context));
-        return Results.Accepted(ContentEndpoints.ItemUrl(context, uploaded.Item.Id), new
-        {
-            ItemId = uploaded.Item.Id, VersionId = uploaded.Version.Id, uploaded.Version.FileName, uploaded.Version.FolderPath,
-            uploaded.Version.SizeBytes, uploaded.Version.NormalizedMimeType, uploaded.Version.Sha256, uploaded.Version.Status
-        });
-    });
+    group.MapPost("/libraries/{libraryId:guid}/items", LibraryUploadEndpoints.CreateAsync);
+    group.MapPost("/libraries/{libraryId:guid}/uploads", LibraryUploadEndpoints.BatchAsync)
+        .Accepts<LibraryUploadEndpoints.UploadForm>("multipart/form-data")
+        .Produces<LibraryUploadEndpoints.BatchResult>()
+        .Produces<LibraryUploadEndpoints.BatchResult>(StatusCodes.Status207MultiStatus)
+        .WithSummary("Upload multiple documents as drafts, with one result per file.");
 
     group.MapGet("/libraries/{libraryId:guid}/folders", async (Guid libraryId, HttpContext context,
         ILibraryStore libraries, IPermissionEvaluator permissions, PortalStore store, CancellationToken ct) =>
@@ -1402,12 +1353,13 @@ public sealed record QueueMailRequest(Guid SiteId, IReadOnlyList<string> Recipie
 public sealed record SaveTranslationRequest(string Key, string Locale, string Value, Guid? SiteId = null);
 public sealed record CreateSiteRequest(string Slug, string Title, Guid ContentDatabaseId, string? Description,
     string DefaultLocale = "en-US", string? EnabledLocalesJson = null,
-    string? CorsAllowedOriginsJson = null, bool AllowPublicPublishedRead = false);
+    string? CorsAllowedOriginsJson = null, bool AllowPublicPublishedRead = false,
+    string? TemplateId = null, bool? IncludeContent = null);
 public sealed record CreateAamRequest(Intranet.Domain.Enums.AamZone Zone, string HostName, int Port,
     bool IsCanonical, bool RedirectToCanonical, string? TlsThumbprintOrPolicy, string AllowedAuthContext = "Any");
-public sealed record CreateSubsiteRequest(string Slug, string Title, Guid? ParentSubsiteId = null, bool InheritPermissions = true);
-public sealed record CreateTemplateRequest(bool IncludeContent = false);
-public sealed record RestoreTemplateRequest(string Slug, string Title, Guid ContentDatabaseId);
+public sealed record CreateSubsiteRequest(string Slug, string Title, Guid? ParentSubsiteId = null, bool InheritPermissions = true,
+    string? TemplateId = null, bool? IncludeContent = null);
+public sealed record RestoreTemplateRequest(string Slug, string Title, Guid ContentDatabaseId, bool? IncludeContent = null);
 public sealed record SetQuotaRequest(Intranet.Domain.Enums.QuotaTargetType TargetType, long MaxStorageBytes,
     long MaxItemCount, long MaxFileSizeBytes, long MaxFileCount, long MaxVersionCount, int WarningThresholdPercent = 80);
 public sealed record SetRetentionPolicyRequest(Intranet.Domain.Enums.RetentionTargetType TargetType,

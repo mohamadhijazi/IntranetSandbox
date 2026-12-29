@@ -1,3 +1,5 @@
+import { mountEntryPreferences, tr } from "./appearance.js";
+mountEntryPreferences();
 import { createApp, h, nextTick, onMounted, reactive, ref } from "/vendor/vue/vue.esm-browser.prod.js";
 
 const databases = {
@@ -105,28 +107,28 @@ createApp({
     function field(model, key, label, attributes = {}, hint = "") {
       const id = "setup-" + key;
       return h("div", { key, class: "field" }, [
-        h("label", { for: id }, label),
+        h("label", { for: id }, tr(label)),
         h("input", {
           id, name: key, required: true, autocomplete: "off", spellcheck: false,
           value: model[key] ?? "", "aria-describedby": hint ? id + "-help" : undefined,
           onInput: event => model[key] = event.target.type === "number" ? event.target.valueAsNumber : event.target.value,
           ...attributes
         }),
-        hint && h("small", { id: id + "-help" }, hint)
+        hint && h("small", { id: id + "-help" }, tr(hint))
       ]);
     }
 
     function checkbox(model, key, label) {
       return h("label", { class: "check", key }, [
-        h("input", { type: "checkbox", checked: model[key], onChange: event => model[key] = event.target.checked }), label
+        h("input", { type: "checkbox", checked: model[key], onChange: event => model[key] = event.target.checked }), tr(label)
       ]);
     }
 
     function select(id, label, choices, value, change) {
       return h("div", { class: "field", key: id }, [
-        h("label", { for: id }, label),
+        h("label", { for: id }, tr(label)),
         h("select", { id, value, onChange: event => change(event.target.value) },
-          Object.entries(choices).map(([key, text]) => h("option", { value: key }, text)))
+          Object.entries(choices).map(([key, text]) => h("option", { value: key }, tr(text))))
       ]);
     }
 
@@ -144,7 +146,7 @@ createApp({
                 showConnection.value = false;
                 error.value = "";
               } }),
-              h("span", [h("strong", name), h("small", detail)])
+              h("span", [h("strong", name), h("small", tr(detail))])
             ]))
         ]),
         h("div", { class: "field" }, [
@@ -241,7 +243,7 @@ createApp({
           const done = step.value > index;
           return h("li", { key: name, "aria-current": index === step.value ? "step" : undefined, class: { done } }, [
             h("span", { class: "number" }, done ? "✓" : index + 1),
-            h("span", [name, done && createdOrEditing() && h("small", details[index])])
+            h("span", [tr(name), done && createdOrEditing() && h("small", tr(details[index]))])
           ]);
         }))
       ]);
@@ -253,21 +255,21 @@ createApp({
       const index = step.value;
       const title = ["Choose a database", "Configure authentication", "Create the first administrator", "Setup complete"][index] || "Infrastructure setup";
       return h("section", { class: "panel" }, [
-        h("div", { class: "eyebrow" }, index >= 0 && index < 3 ? "Infrastructure setup · Step " + (index + 1) + " of 3" : "AI Intranet"),
-        h("h1", { ref: heading, tabindex: -1 }, title),
+        h("div", { class: "eyebrow" }, index >= 0 && index < 3 ? tr("Infrastructure setup · Step {n} of 3",{n:index+1}) : "AI Intranet"),
+        h("h1", { ref: heading, tabindex: -1 }, tr(title)),
         index === -1 ? (busy.value ? h("p", { role: "status" }, "Reading installation status…") : [
-          h("p", { class: "error", role: "alert" }, error.value), h("button", { class: "primary", onClick: load }, "Retry")
+          h("p", { class: "error", role: "alert" }, tr(error.value)), h("button", { class: "primary", onClick: load }, "Retry")
         ]) : index === 3 ? [
           h("p", created ? "Your administrator account is ready. Sign in with the local username and password you just created." : "This installation is already configured."),
           h("a", { class: "primary", href: created ? "/login?local=1" : "/login" }, "Go to sign in")
         ] : h("form", { key: index, onSubmit: submit }, [
           h("fieldset", { class: "fields", disabled: busy.value }, [
             ...[databaseFields, authenticationFields, administratorFields][index](),
-            error.value && h("p", { class: "error", role: "alert" }, error.value),
+            error.value && h("p", { class: "error", role: "alert" }, tr(error.value)),
             h("div", { class: "actions" }, [
               index === 2 && h("button", { type: "button", onClick: () => moveTo(1) }, "Back"),
               h("button", { type: "submit", class: "primary", "aria-busy": busy.value },
-                busy.value ? (index === 0 ? "Initializing…" : "Saving…") : ["Set up database", "Continue", "Create administrator"][index])
+                busy.value ? (index === 0 ? "Initializing…" : "Saving…") : tr(["Set up database", "Continue", "Create administrator"][index]))
             ])
           ])
         ])

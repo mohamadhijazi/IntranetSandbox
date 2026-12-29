@@ -1,3 +1,6 @@
+import { mountEntryPreferences, tr } from "./appearance.js";
+import { watchEffect } from "/vendor/vue/vue.esm-browser.prod.js";
+mountEntryPreferences();
 const form = document.querySelector("#login-form");
 const ldapForm = document.querySelector("#ldap-form");
 const error = document.querySelector("#login-error");
@@ -5,7 +8,8 @@ const options = document.querySelector("#external-providers");
 const query = new URLSearchParams(location.search);
 
 function showError(message) {
-  error.textContent = message;
+  error.dataset.labelKey = message;
+  error.textContent = tr(message);
   error.hidden = false;
 }
 
@@ -27,10 +31,10 @@ function chooseForm(active) {
 }
 
 let localButton, ldapButton;
-function addOption(label, active) {
+function addOption(label, active, provider) {
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = label;
+  watchEffect(() => button.textContent = tr(label, {provider}));
   button.addEventListener("click", () => {
     error.hidden = true;
     chooseForm(active);
@@ -48,12 +52,12 @@ async function loadProviders() {
   const preferred = query.has("local") || query.has("error") ? null : providers.find(provider => provider.isDefault);
   for (const provider of providers) {
     if (provider.id === "ldap") {
-      ldapButton = addOption("Use " + provider.name, ldapForm);
+      ldapButton = addOption("Use {provider}", ldapForm, provider.name);
     } else {
       const link = document.createElement("a");
       link.className = provider === preferred ? "primary" : "external";
       link.href = "/auth/external/" + encodeURIComponent(provider.id) + "?returnUrl=" + encodeURIComponent(destination());
-      link.textContent = "Continue with " + provider.name;
+      watchEffect(() => link.textContent = tr("Continue with {provider}", {provider:provider.name}));
       options.append(link);
     }
   }

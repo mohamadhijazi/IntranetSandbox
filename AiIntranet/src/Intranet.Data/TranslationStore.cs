@@ -14,28 +14,24 @@ public sealed class TranslationStore(IDbConnectionFactory connections, ISqliteWr
 
     public async Task<IReadOnlyDictionary<string, string>> GetLabelsAsync(string locale, Guid? siteId, string defaultLocale, CancellationToken cancellationToken)
     {
-        var rows = await ReadAsync(cancellationToken);
-        return rows.Where(row => (string.Equals(row.Locale, locale, StringComparison.OrdinalIgnoreCase) ||
-                                  string.Equals(row.Locale, defaultLocale, StringComparison.OrdinalIgnoreCase) ||
-                                  string.Equals(row.Locale, "en", StringComparison.OrdinalIgnoreCase)) &&
-                                 (row.SiteId is null || row.SiteId == siteId))
-            .GroupBy(row => row.Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key,
-                group => group.OrderBy(row => LocaleRank(row.Locale, locale, defaultLocale))
-                    .ThenByDescending(row => row.SiteId == siteId).First().Value,
-                StringComparer.OrdinalIgnoreCase);
+        var rows = (await ReadAsync(cancellationToken)).Where(row => row.SiteId is null || row.SiteId == siteId).ToArray();
+        var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Apply less specific values first. A site override wins within each locale.
+        foreach (var requested in new[] { "en-US", defaultLocale, locale })
+        {
+            var language = UiLabels.Language(requested);
+            if (UiLabels.Supports(language))
+                foreach (var (key, value) in UiLabels.For(language)) labels[key] = value;
+            foreach (var code in new[] { language, requested }.Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var row in rows.Where(row => string.Equals(row.Locale, code, StringComparison.OrdinalIgnoreCase))
+                             .OrderBy(row => row.SiteId.HasValue))
+                    labels[row.Key] = row.Value;
+        }
+        return labels;
     }
 
-    public async Task<string?> ResolveAsync(string key, string locale, string siteDefaultLocale, Guid? siteId, CancellationToken cancellationToken)
-    {
-        var rows = await ReadAsync(cancellationToken);
-        return rows.Where(row => string.Equals(row.Key, key, StringComparison.OrdinalIgnoreCase) &&
-                                 (row.SiteId is null || row.SiteId == siteId))
-            .Where(row => LocaleRank(row.Locale, locale, siteDefaultLocale) < 3)
-            .OrderBy(row => LocaleRank(row.Locale, locale, siteDefaultLocale))
-            .ThenByDescending(row => row.SiteId == siteId)
-            .Select(row => row.Value).FirstOrDefault();
-    }
+    public async Task<string?> ResolveAsync(string key, string locale, string siteDefaultLocale, Guid? siteId, CancellationToken cancellationToken) =>
+        (await GetLabelsAsync(locale, siteId, siteDefaultLocale, cancellationToken)).GetValueOrDefault(key);
 
     public Task SaveAsync(TranslationEntry entry, CancellationToken cancellationToken) =>
         connections.CoreProvider == Intranet.Domain.Enums.DatabaseProvider.Sqlite
@@ -65,8 +61,4 @@ public sealed class TranslationStore(IDbConnectionFactory connections, ISqliteWr
                 new { Id = id, PayloadJson = payload, CreatedUtc = entry.UpdatedUtc }, cancellationToken: cancellationToken));
     }
 
-    private static int LocaleRank(string value, string requested, string siteDefault) =>
-        string.Equals(value, requested, StringComparison.OrdinalIgnoreCase) ? 0 :
-        string.Equals(value, siteDefault, StringComparison.OrdinalIgnoreCase) ? 1 :
-        string.Equals(value, "en", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
 }

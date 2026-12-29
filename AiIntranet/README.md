@@ -1,6 +1,96 @@
 # AI Intranet
 
-AI Intranet is an ASP.NET Core and pure Vue.js intranet platform. It includes sites and subsites, lists and document libraries, permissions, versioning, WebDAV, alternate access mappings, templates, backups, search, jobs, and AI integration.
+AI Intranet is a governed, ASP.NET Core and pure Vue.js intranet application for organizations that need to manage sites, structured information, documents, collaboration, business applications, integrations, and AI-assisted work in one controlled environment. It combines headed browser experiences with REST APIs, WebDAV, database-provider abstraction, role-based access, and deployment options for local development or containerized environments.
+
+## Initiative Video
+
+> **YouTube video placeholder:** The initiative overview video will be added here after it is uploaded to YouTube.
+
+<!-- Replace this placeholder with the YouTube embed when the video is available:
+<iframe
+  width="560"
+  height="315"
+  src="https://www.youtube.com/embed/YOUTUBE_VIDEO_ID"
+  title="AI Intranet initiative overview"
+  frameborder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+  referrerpolicy="strict-origin-when-cross-origin"
+  allowfullscreen>
+</iframe>
+-->
+
+## Executive Business Summary
+
+AI Intranet is a strategic workplace and information-management initiative designed to reduce dependence on disconnected intranet, document, spreadsheet, approval, and line-of-business tools. It gives employees a single governed workspace while allowing administrators and business teams to create sites, lists, libraries, templates, apps, workflows, integrations, and AI-assisted experiences without requiring every change to become a separate software project.
+
+### Business capabilities
+
+- **Centralized collaboration:** Sites and subsites organize teams, departments, projects, and shared business processes.
+- **Structured business data:** Lists, columns, validation, views, publishing, translations, and versioning support operational records and controlled information.
+- **Document management:** Document libraries provide folders, metadata, upload controls, file versions, WebDAV access, malware scanning, quotas, and Explorer integration.
+- **Reusable solutions:** Starter templates, private templates, organization templates, capture, approval, and provisioning shorten delivery time for repeatable sites, lists, libraries, and applications.
+- **Low-code application creation:** Business-created apps, custom fields, forms, collection views, and AI-assisted app generation help teams digitize processes without a separate frontend for every request.
+- **Governed collaboration:** Permissions, groups, alternate access mappings, personal access tokens, audit records, retention, legal holds, and published/draft states support accountable use.
+- **Integrated operations:** Connectors, webhooks, SMTP mail, scheduled jobs, search, realtime updates, and external authentication connect the intranet to existing systems.
+- **AI assistance:** AI connectors, chatbot context, governed skills, quotas, usage tracking, and app-builder workflows support productivity while keeping provider access and usage visible to administrators.
+
+### Why the initiative matters
+
+The application creates a foundation for faster digital transformation, better knowledge discovery, consistent governance, and lower operational fragmentation. It can reduce duplicate data entry and custom development, improve traceability for important records, support distributed teams, and provide a controlled path for adopting AI. The value is not only a user-facing portal: the platform also gives leadership a reusable information architecture and administrators a single control plane for identity, authorization, data, integrations, jobs, security, and deployment.
+
+## Technological Summary
+
+AI Intranet uses a modular .NET 10 solution with ASP.NET Core hosting, application contracts, domain entities, data access, infrastructure services, security, providers, worker processing, and a pure Vue.js browser client. The web application exposes REST endpoints and SignalR realtime communication, while WebDAV provides Windows Explorer and compatible-client access.
+
+### Technology capabilities
+
+- **Modular architecture:** The solution separates API, application, contracts, domain, data, infrastructure, security, provider, worker, sandbox, and web concerns.
+- **Headed and headless delivery:** The Vue.js UI supports browser interaction, while REST APIs and published app examples support external clients and automation.
+- **Database-provider abstraction:** SQL Server, MySQL, PostgreSQL, and SQLite adapters isolate provider-specific SQL and migrations. Trial Compose projects can run MySQL, PostgreSQL, and SQLite side by side.
+- **Authentication and authorization:** Local membership, external sign-in, OIDC, LDAP, managed accounts, groups, permission levels, PAT authentication, and cross-site governance support different identity models.
+- **Content and application platform:** Sites, subsites, pages, lists, fields, views, libraries, templates, custom apps, skills, and published/draft content are managed through a common platform.
+- **AI and integration services:** AI model gateways, quotas, usage tracking, governed skills, chatbot context, app generation, outbound connectors, webhooks, SMTP, and scheduled jobs support automated and external workflows.
+- **Security and operations:** Correlation IDs, audit middleware, secret redaction, CSP, SSRF protection, malware scanning, credential rotation, vault integration, backups, readiness checks, retention, and error records support operational control.
+- **Deployment flexibility:** Local HTTPS/HTTP profiles, Docker Compose, Caddy/Traefik, private networks, dedicated worker mode, optional OpenSearch, Vault, ClamAV, and sandbox services support development and production patterns.
+
+The technology design favors extensibility and controlled change. Provider-specific behavior stays behind abstractions, while shared application contracts keep sites, content, security, jobs, integrations, and AI features consistent across deployments.
+
+## Data and Infrastructure Summary
+
+### Data capabilities
+
+The application manages several connected data domains: identities and groups, sites and subsites, pages and templates, lists and dynamic schemas, list items and versions, libraries and file entries, document versions and metadata, permissions, custom apps, skills, connectors, jobs, mail queues, audit/error records, AI quotas/usage, translations/UI labels, and deployment configuration.
+
+- **Controlled data lifecycle:** Draft/published states, version history, translation, validation, uniqueness, retention, legal holds, quota enforcement, and restore-oriented records protect the lifecycle of important information.
+- **Schema flexibility:** Dynamic list fields and views support business-specific structures without rebuilding the application.
+- **Document integrity:** File upload quarantine, bounded text extraction, malware scanning, chunk storage, metadata, and library policies protect uploaded content.
+- **Governance:** Permission evaluation, cross-site grants, site collections, alternate access mappings, audit records, and PAT scopes control who can see or change data.
+- **Data portability:** Database-provider abstraction, migrations, template capture/provisioning, backup export, and configuration services support movement and recovery patterns.
+
+### Infrastructure capabilities
+
+- **Containerized delivery:** Docker Compose provides development, trial, production, database, proxy, worker, and optional service patterns.
+- **Database isolation:** Core and content databases can use provider-specific configuration, TLS, named volumes, and deployment-managed settings.
+- **Worker processing:** The scheduler can run in-process for simple deployments or as a dedicated worker for scale-out and isolation.
+- **Secrets and certificates:** Environment settings, database envelope secrets, HashiCorp Vault integration, master-key configuration, template signing keys, and TLS material protect sensitive deployment values.
+- **Optional services:** OpenSearch, ClamAV, Vault, Mailpit, sandbox, and a separate worker can be enabled through Compose profiles when required.
+- **Availability and observability:** Readiness checks, correlation IDs, audit logs, scheduler status, error records, queue status, and health endpoints support troubleshooting and operations.
+
+The data and infrastructure model is important because the platform's business value depends on trustworthy records, recoverable configuration, controlled access, and predictable service behavior. The application is designed to keep database, secret, proxy, worker, search, malware, and vault responsibilities explicit so an organization can choose the level of isolation and resilience required by its environment.
+
+## Current capabilities
+
+- Sites, subsites, pages, navigation, departments, and site collections
+- Lists, dynamic fields, validation, saved views, publishing, translations, versioning, and server-side lookup
+- Document libraries, folders, metadata, batch upload, file versions, WebDAV, Windows Explorer mounting, malware scanning, quotas, and media streaming
+- Templates for sites, subsites, lists, and libraries, including starter/private/organization templates, capture, approval, content inclusion, preview, and provisioning
+- Custom apps, library-hosted apps, application frames, AI-assisted app generation, and app-builder workflows
+- Permissions, groups, roles, cross-site grants, alternate access mappings, external sign-in, LDAP/OIDC, PATs, and audit controls
+- Search, realtime updates, scheduled jobs, mail queues, connectors, webhooks, and outbound integration
+- AI model gateways, chatbot context, governed skills, usage tracking, and quota enforcement
+- Localization and UI labels, appearance preferences, themes, and entry-page customization
+- Database configuration, migrations, backups, restore-oriented export, retention, legal holds, error records, readiness, and credential rotation
+- Docker trial stacks for MySQL 8.4, PostgreSQL 16, and SQLite, with local HTTPS trust and independent named volumes
 
 ## Prerequisites
 
@@ -74,6 +164,48 @@ Remove-Item Env:ASPNETCORE_URLS
 ```
 
 ## Run with Docker
+
+### Try MySQL, PostgreSQL and SQLite side by side
+
+Use Docker Desktop in Linux container mode. From the repository root on Windows, start one or all of the following independent Compose projects.
+
+| Database | Setup URL | PowerShell command | Compose file |
+| --- | --- | --- | --- |
+| MySQL 8.4 | [localhost:7443](https://localhost:7443/setup) | `.\docker\Trial.ps1 mysql -TrustLocalCertificate` | [MySQL](docker/docker-compose.mysql.yml) |
+| PostgreSQL 16 | [localhost:7444](https://localhost:7444/setup) | `.\docker\Trial.ps1 postgres -TrustLocalCertificate` | [PostgreSQL](docker/docker-compose.postgres.yml) |
+| SQLite | [localhost:7445](https://localhost:7445/setup) | `.\docker\Trial.ps1 sqlite -TrustLocalCertificate` | [SQLite](docker/docker-compose.sqlite.yml) |
+
+```powershell
+.\docker\Trial.ps1 all -TrustLocalCertificate
+.\docker\Trial.ps1 all Status
+.\docker\Trial.ps1 mysql Logs
+.\docker\Trial.ps1 all Stop
+```
+
+Each project selects and migrates its own database. Open its setup URL to choose authentication and create its first administrator. Local membership is the default. You can sign in to all three at once. To change a port, set `MYSQL_HTTPS_PORT`, `POSTGRES_HTTPS_PORT` or `SQLITE_HTTPS_PORT` before starting. Register external sign-in callbacks using the matching HTTPS port.
+
+Only the HTTPS app port is published on loopback. Kestrel handles WebDAV directly, including discovery at the server root, the original port, authorization headers and MOVE/COPY destinations. Server databases are private and the app verifies their TLS certificates. SQLite and background work run in the web container.
+
+**Windows certificate trust** — The optional `-TrustLocalCertificate` switch imports each stack's public localhost certificate into the current user's trusted root store. Its private key stays in Docker. Accept the Windows prompt only for your own local stack. The script prints the thumbprint so you can remove that certificate in `certmgr.msc` when retiring the stack. Repeat the import after certificate renewal or volume replacement. Omitting the switch leaves the Windows trust store unchanged.
+
+**File Explorer** — Ensure the Windows WebClient service is available and running. In the library, choose **Open in File Explorer**, generate a token on that same installation, and copy the full Explorer path. Use your sign-in name and the token as the password. Select write access for uploads, moves and deletion. A browser's certificate exception does not establish Windows trust. For example, a MySQL library under the home site uses a path of this form.
+
+```text
+\\localhost@SSL@7443\DavWWWRoot\webdav\sites\home\libraries\documents
+```
+
+Use the exact path shown for your site, including any `subsites` segments. Use the corresponding port and token for each stack. Existing permissions, draft visibility and upload policies still apply.
+
+**Persistence** — The offline initializer generates random database passwords, the vault master key, template signing key and TLS material in project-specific named volumes. The initializer exits after preparing them. Stop preserves those volumes. Keep `web_keys`, `app_data` and, where present, `db_keys` and `db_data` together. Removing volumes with `down -v` can permanently destroy data or access to encrypted values. These stacks are for local trials only.
+
+For direct Compose use, substitute the required provider file in both commands. Each trial file stands alone and needs no `.env` file. If you manage trust manually, copy the public certificate with `docker compose -f docker/docker-compose.sqlite.yml cp web:/run/intranet/localhost.cer ./sqlite-localhost.cer`.
+
+```powershell
+docker compose -f docker/docker-compose.sqlite.yml up --build -d
+docker compose -f docker/docker-compose.sqlite.yml down
+```
+
+### Base deployment
 
 The base Compose file uses Caddy and serves the application internally on port `8080`. The development override uses Traefik and exposes HTTP development ports.
 
@@ -259,7 +391,7 @@ The consolidated review of missing and incorrectly implemented requirements is:
 
 - [Missing points review](reports/missing-points-review.md)
 
-Primary remaining areas:
+The current consolidated review is the source of truth for unfinished or partially implemented requirements. Primary areas listed there include:
 
 - Complete site, subsite, list, and library settings APIs and UI
 - Complete template export/restore for schemas, permissions, skills, apps, and content
@@ -270,6 +402,8 @@ Primary remaining areas:
 - Complete list/library version history, compare, restore, and settings
 - Complete public published-read behavior
 - Complete WebDAV lock/credential compatibility verification
+
+Because the repository is actively developed, review the linked report and the current code before describing a feature as production-complete.
 
 Requirements and implementation instructions:
 

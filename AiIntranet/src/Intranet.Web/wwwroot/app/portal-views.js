@@ -6,7 +6,7 @@ import { h, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, getCsrfToken, search } from "./api.js";
 import { Accounts, Tokens } from "./accounts.js";
-import { builtInTemplates } from "./template-catalog.js";
+export { TemplatesView } from "./template-catalog.js";
 export const SearchView = {
   setup() {
     const route = useRoute(), router = useRouter(), query = ref(String(route.query.q ?? "")), results = ref([]), error = ref(""), loading = ref(false);
@@ -14,16 +14,6 @@ export const SearchView = {
     onMounted(() => { if (query.value) run(); });
     return () => h("section", [h("h1", "Search"), h("form", { class: "toolbar", onSubmit: event => { event.preventDefault(); run(); } }, [h("input", { type: "search", value: query.value, placeholder: "Search sites, lists, documents and apps", onInput: event => query.value = event.target.value }), h("button", { type: "submit", class: "button primary" }, "Search")]), error.value ? h("p", { class: "error", role: "alert" }, error.value) : null, loading.value ? h("p", { role: "status" }, "Searching…") : null, h("div", { class: "content-grid" }, results.value.map(item => h("article", { class: "card" }, [h("h2", item.title ?? item.name ?? "Result"), h("p", item.summary ?? item.text ?? "")]))) ]);
   }
-};
-
-export const TemplatesView = {
-  setup() { const route = useRoute(); return () => {
-    const selected = builtInTemplates.find(item => item.id === route.params.templateId);
-    return h("section", [h("h1", selected?.name ?? "Site templates"), selected ? h("p", { class: "muted" }, selected.description) : null,
-      selected ? h("p", { class: "card" }, "Template provisioning and editing are not connected to a site-creation API yet.") : null,
-      h("div", { class: "content-grid" }, builtInTemplates.map(item => h("a", { class: "card card-link", href: `/templates/${item.id}`, key: item.id }, [h("h2", item.name), h("p", item.description)])))
-    ]);
-  }; }
 };
 
 export const ProfileView = Tokens;

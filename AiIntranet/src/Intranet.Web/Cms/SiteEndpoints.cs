@@ -9,7 +9,8 @@ using Intranet.Web.Middleware;
 
 namespace Intranet.Web.Cms;
 
-public sealed record CollectionRequest(string Name, string? Slug = null, FieldDefinition[]? Fields = null, string? Description = null);
+public sealed record CollectionRequest(string Name, string? Slug = null, FieldDefinition[]? Fields = null, string? Description = null,
+    string? TemplateId = null, bool? IncludeContent = null);
 public sealed record CollectionNameRequest(string Name, FieldDefinition[]? Fields = null, int? SchemaVersion = null, string? Description = null);
 public sealed record SiteSettingsRequest(string Title, string? Description);
 public sealed record SiteLink(Guid Id, string Slug, string Title, string Type, string Path,
@@ -147,7 +148,8 @@ public static class SiteEndpoints
                 Results.Ok(await catalog.LinksAsync(scope, kind, preview == true, ct)));
 
         site.MapPost("/subsites", async (CreateSubsiteRequest request, SiteScope scope, ISubsiteStore subsites,
-            ISecurityGroupStore groups, PortalStore store, IPermissionEvaluator permissions, CancellationToken ct) =>
+            ISecurityGroupStore groups, PortalStore store, IPermissionEvaluator permissions, HttpContext http,
+            TemplatePlanner planner, TemplateProvisioner provisioner, CancellationToken ct) =>
         {
             if (request.ParentSubsiteId is { } parent && parent != scope.SubsiteId)
             {
@@ -167,6 +169,7 @@ public static class SiteEndpoints
             await permissions.RequireAsync(scope, PermissionMask.ManageSite, ct);
             if (!request.InheritPermissions) await permissions.RequireAsync(scope, PermissionMask.ManagePermissions, ct);
             if (scope.Ancestors.Count >= 32) throw new ValidationException("Maximum subsite depth reached.");
+            using var plan = await planner.PrepareAsync(request.TemplateId, "Site", request.IncludeContent, http, scope, ct);
             var childSite = await subsites.CreateAsync(new Subsite
             {
                 Id = Guid.NewGuid(), SiteCollectionId = scope.Site.Id, ParentSubsiteId = scope.SubsiteId,
@@ -181,6 +184,8 @@ public static class SiteEndpoints
                     PrincipalId = scope.Actor.ToString("D"), Mask = PermissionLevels.Owner
                 }], ct);
             }
+            if (plan != null)
+                await provisioner.ApplyAsync(plan, TemplateProvisioner.Child(scope, childSite), http.TraceIdentifier, ct);
             return Created(scope, childSite.Id, childSite.Slug, childSite.Title, "subsites");
         });
         site.MapPost("/lists", CreateListAsync);
@@ -278,13 +283,16 @@ public static class SiteEndpoints
     }
 
     private static async Task<IResult> CreateListAsync(CollectionRequest request, SiteScope scope, IListDefinitionStore lists,
-        IDynamicListMigrationService migrations, IPermissionEvaluator permissions, CancellationToken ct)
+        IDynamicListMigrationService migrations, IPermissionEvaluator permissions, HttpContext http,
+        TemplatePlanner planner, TemplateProvisioner provisioner, CancellationToken ct)
     {
         await permissions.RequireAsync(scope, PermissionMask.ManageList, ct);
         var name = Title(request.Name);
         var slug = Slug(request.Slug, name);
         if ((await lists.GetBySiteAsync(scope.Site.Id, ct)).Any(l => l.SubsiteId == scope.SubsiteId && l.Slug == slug))
             throw new InvalidOperationException("A list already uses this URL.");
+        if (!string.IsNullOrWhiteSpace(request.TemplateId))
+            return await FromTemplateAsync(request, scope, "List", "lists", name, slug, http, planner, provisioner, ct);
         var id = Guid.NewGuid();
         var fields = await ColumnSchema.BuildAsync(id, request.Fields ?? [], scope, lists, permissions, ct);
         if (fields.Count == 0) fields.Add(new FieldDefinition { ListId = id, InternalName = "Title", Type = FieldType.SingleLineText, IsRequired = true, MaxLength = 256 });
@@ -297,13 +305,16 @@ public static class SiteEndpoints
     }
 
     private static async Task<IResult> CreateLibraryAsync(CollectionRequest request, SiteScope scope, ILibraryStore libraries,
-        IListDefinitionStore lists, IPermissionEvaluator permissions, CancellationToken ct)
+        IListDefinitionStore lists, IPermissionEvaluator permissions, HttpContext http, TemplatePlanner planner,
+        TemplateProvisioner provisioner, CancellationToken ct)
     {
         await permissions.RequireAsync(scope, PermissionMask.ManageList, ct);
         var name = Title(request.Name);
         var slug = Slug(request.Slug, name);
         if ((await libraries.GetBySiteAsync(scope.Site.Id, ct)).Any(l => l.SubsiteId == scope.SubsiteId && l.Slug == slug))
             throw new InvalidOperationException("A library already uses this URL.");
+        if (!string.IsNullOrWhiteSpace(request.TemplateId))
+            return await FromTemplateAsync(request, scope, "Library", "libraries", name, slug, http, planner, provisioner, ct);
         var id = Guid.NewGuid();
         var fields = await ColumnSchema.BuildAsync(id, request.Fields ?? [], scope, lists, permissions, ct);
         await libraries.CreateAsync(new LibraryDefinition
@@ -312,6 +323,18 @@ public static class SiteEndpoints
             Name = name, Description = Description(request.Description), Slug = slug, Fields = fields
         }, ct);
         return Created(scope, id, slug, name, "libraries", fields);
+    }
+
+    private static async Task<IResult> FromTemplateAsync(CollectionRequest request, SiteScope scope, string kind, string path,
+        string name, string slug, HttpContext http, TemplatePlanner planner, TemplateProvisioner provisioner, CancellationToken ct)
+    {
+        if (request.Fields is { Length: > 0 })
+            throw new ValidationException("Choose a template or specify the columns for a blank collection.");
+        using var plan = await planner.PrepareAsync(request.TemplateId, kind, request.IncludeContent, http, scope, ct)
+            ?? throw new KeyNotFoundException("Template not found.");
+        var source = plan.Package.Nodes.Single().Collections.Single();
+        await provisioner.ApplyAsync(plan, scope, http.TraceIdentifier, ct, name, slug, Description(request.Description));
+        return Created(scope, plan.Map(source.Id), slug, name, path);
     }
 
     private static IResult Created(SiteScope scope, Guid id, string slug, string name, string kind, List<FieldDefinition>? fields = null)

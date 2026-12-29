@@ -1,0 +1,48 @@
+# Shared service definitions. Each provider file owns its Compose project and volumes.
+services:
+  init:
+    image: ai-intranet-init:trial
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.web
+      target: trial-init
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:mode=0700,size=4m
+    volumes:
+      - web_keys:/keys/web
+
+  web:
+    image: ai-intranet-web:trial
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.web
+      target: trial-web
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /run/intranet/localhost.crt
+      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/intranet/localhost.key
+      Aam__BootstrapHosts__0: localhost
+      AllowedHosts: localhost
+      Worker__Mode: InProcess
+      Database__DataDirectory: /var/lib/intranet
+    volumes:
+      - web_keys:/run/intranet:ro
+      - app_data:/var/lib/intranet
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--fail", "--cacert", "/run/intranet/localhost.crt", "--output", "/dev/null", "https://localhost:8443/api/v1/setup/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]

@@ -1,0 +1,51 @@
+name: ai-intranet-postgres
+
+services:
+  init:
+    extends: { file: trial/common.yml, service: init }
+    volumes:
+      - db_keys:/keys/db
+  web:
+    extends: { file: trial/common.yml, service: web }
+    environment:
+      Database__Provider: Postgres
+      Authentication__CookieSuffix: postgres
+    ports:
+      - "127.0.0.1:${POSTGRES_HTTPS_PORT:-7444}:8443"
+    networks: [default, backend]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: intranet
+      POSTGRES_PASSWORD_FILE: /run/database/admin-password
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/run/database/server.crt", "-c", "ssl_key_file=/run/database/server.key"]
+    volumes:
+      - db_keys:/run/database:ro
+      - db_data:/var/lib/postgresql/data
+      - ./trial/postgres.sql:/docker-entrypoint-initdb.d/01-intranet.sql:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/database/app-password) PGSSLMODE=require psql -h 127.0.0.1 -U intranet -d intranet -c 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+volumes:
+  app_data:
+  web_keys:
+  db_keys:
+  db_data:
+
+networks:
+  backend:
+    internal: true

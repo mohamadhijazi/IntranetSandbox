@@ -7,7 +7,8 @@ public static class SetupEndpoints
 {
     public static bool IsSetupResource(PathString path) =>
         path.Equals("/setup") || path.Equals("/setup/") || path.Equals("/setup.js") ||
-        path.Equals("/entry.css") || path.Equals("/vendor/vue/vue.esm-browser.prod.js") ||
+        path.Equals("/entry.css") || path.Equals("/themes.css") || path.Equals("/appearance.js") || path.Equals("/about.js") ||
+        path.Equals("/vendor/vue/vue.esm-browser.prod.js") ||
         path.StartsWithSegments("/api/v1/setup");
 
     public static void MapInfrastructureSetup(this WebApplication app)
@@ -17,6 +18,8 @@ public static class SetupEndpoints
             .AllowAnonymous();
 
         var setup = app.MapGroup("/api/v1/setup").AllowAnonymous();
+        setup.MapGet("/labels/{locale}", (string locale) => Intranet.Data.UiLabels.Supports(locale)
+            ? Results.Ok(Intranet.Data.UiLabels.For(locale)) : Results.NotFound());
         setup.MapGet("/status", async (InfrastructureSetup installation, HttpContext context, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";

@@ -1,426 +1,143 @@
-# Activity 04 Missing Points and Incorrect Implementations Review
-
-**Review scope:** Requirements `ST-01`-`ST-09`, `AD-01`, `AD-05`, `AD-07`-`AD-09`, `LL-10`, `SP-04`, HTTPS/TLS, settings, and versioning.
+# Missing and incomplete features review
 
-**Overall status:** Partial implementation. Several domain entities, stores, middleware, services, and APIs exist, but important workflows are not complete or not consistently enforced.
-
-## 1. AAM and HTTPS
-
-### Critical
-
-- HTTPS is not enforced by the ASP.NET application. The web container listens only on `http://+:8080`.
-- Production HTTPS is delegated to Caddy, but direct backend access and HTTP health/backend traffic remain possible.
-- `UseHttpsRedirection()` and HSTS are not configured.
-- Caddy configuration does not explicitly document or enforce TLS version and cipher policy.
-- AAM activation does not validate that an HTTPS endpoint or certificate is working.
-- AAM activation validates host syntax and port, but it does not validate `TlsThumbprintOrPolicy` or allowed-auth-context compatibility.
-- No AAM update endpoint exists. The API supports add and deactivate, but not update.
-
-### Wrong implementation
-
-- [AamHostValidationMiddleware.cs](/c:/ws/AiIntranet/src/Intranet.Web/Middleware/AamHostValidationMiddleware.cs) treats configured bootstrap hosts as always valid.
-- `localhost`, `127.0.0.1`, and `::1` therefore bypass AAM validation even after setup.
-- The unconfigured-host verification gate should reject bootstrap hosts unless they are intentionally active AAM mappings.
-
-### Required corrections
-
-- Require HTTPS in production.
-- Add HTTP-to-HTTPS redirection and HSTS.
-- Define minimum TLS version and explicit certificate validation policy.
-- Remove blanket bootstrap-host bypass after setup.
-- Add AAM create, update, activate, and deactivate operations with audit logs.
-- Validate TLS thumbprints/policies and authentication context compatibility before activation.
+**29 December 2026 · Activity 04 and related product requirements**
 
-## 2. Portable templates
-
-### Critical
-
-- [TemplateService.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Templates/TemplateService.cs) exports only basic site metadata.
-- `IncludeContent` is stored in the manifest but is not used to include or exclude content.
-- The archive does not include:
-  - Subsites
-  - List definitions
-  - Field schemas
-  - Views
-  - Validation rules
-  - Library metadata
-  - Custom apps
-  - Skill Markdown documents
-  - List rows
-  - Library files
-  - `FileChunks`
-  - ACLs
-  - Quotas
-  - Retention policies
-- Restore only creates a new site and does not restore lists, libraries, apps, permissions, quotas, skills, or content.
-- Secret removal is based on a static `excluded-secrets.json`; the implementation does not scan and strip actual exported metadata.
-
-### Required corrections
-
-- Produce complete schema and content packages.
-- Include a complete manifest and independently verify archive integrity and signature.
-- Restore lists, libraries, views, fields, apps, skills, ACLs, quotas, and content transactionally.
-- Apply restored target-site quotas and database settings.
-- Verify target permissions and approved-template status before restore.
-- Add tests for include-content and exclude-content exports.
-
-## 3. Site, subsite, list, and library settings
-
-### Site settings missing
-
-No settings API or UI exists for:
-
-- Title and description
-- Default and enabled locales
-- CORS allowed origins
-- Public published-read access
-- Enabled/active state
-- Content database placement
-- Site quota
-- Navigation/home-page configuration
-- Retention and backup policy
-- Deactivate, archive, or delete site
-
-The [SiteCollection](/c:/ws/AiIntranet/src/Intranet.Domain/Entities/SiteCollection.cs) is not mutable through store operations, and [ISiteCollectionStore](/c:/ws/AiIntranet/src/Intranet.Application/Abstractions/ISiteCollectionStore.cs) has no update/delete method.
-
-### Subsite settings missing
-
-No settings API or UI exists for:
-
-- Title or slug
-- Parent subsite
-- Permission inheritance
-- Independent permissions
-- Description/navigation
-- Retention/quota settings
-- Deactivate, archive, or delete subsite
-
-[ISubsiteStore](/c:/ws/AiIntranet/src/Intranet.Application/Abstractions/ISubsiteStore.cs) supports only listing and creation.
-
-### List settings missing
-
-No dedicated settings workflow exists for:
-
-- Name and URL key
-- Description
-- Field schema editing
-- Required fields and defaults
-- Validation and uniqueness rules
-- Views and default view
-- Versioning and approval behavior
-- Item permissions
-- Retention and legal hold
-- Item count, storage, and version quotas
-- Content database placement
-- Enable, archive, delete, export, or import
+This review covers the working tree, including the current template changes. It compares the [requirements](../requirements.html), [technical design](../technical-design.html) and [Activity 04 instructions](../instructions/04-sites-templates-and-governance.md) with the ASP.NET Core endpoints, application services, storage, Vue screens, workers and deployment files. It records source findings only. No builds, automated tests, browser sessions, database migrations or live provider checks were run for this review.
 
-The UI is display-only for column settings in [collection.js](/c:/ws/AiIntranet/src/Intranet.Web/wwwroot/app/collection.js).
+**Release recommendation** — Resolve the access and deletion issues below before enabling production use. The gallery now connects template selection, capture and reuse to the server. Its main remaining risks are partial provisioning and the scope of data shared in an export. A database backup can be downloaded, but recovery on another server is still an open deliverable.
 
-[ListDefinition](/c:/ws/AiIntranet/src/Intranet.Domain/Entities/ListDefinition.cs) has no settings for retention, quotas, version retention, or approval workflow.
+Priorities express the reviewer's recommended order. The MUST and SHOULD ratings in the requirements remain authoritative. Closure criteria include implementation recommendations, such as retry handling and template retirement. These are separate from the contractual ratings.
 
-### Dynamic list table creation gap (`LL-01`)
+| Priority | Meaning | Next decision |
+| --- | --- | --- |
+| P0 | A code path can expose restricted content or defeat deletion safeguards. | Close before releasing the affected surface. |
+| P1 | Required behavior is incomplete or a failure can leave inconsistent data or configuration. | Resolve before claiming the corresponding workflow is production ready. |
+| P2 | Usability, operational or optional capability still needs work. | Plan after the relevant safeguards are in place. |
 
-- Lists are not consistently created/visible as separate readable per-list tables in the DB.
-- [SiteEndpoints.cs](/c:/ws/AiIntranet/src/Intranet.Web/Cms/SiteEndpoints.cs) and [DynamicListMigrationService.cs](/c:/ws/AiIntranet/src/Intranet.Data/DynamicListMigrationService.cs) generate opaque GUID-based table/column names (`list_<guid>`, `f_<fieldId>`) only during initial `CreateAsync`.
-- There is no `ALTER TABLE` / schema-update migration to add, modify, or drop columns after list creation.
-- Libraries (`CreateLibraryAsync`) do not create separate tables at all; custom metadata is stored only inside `LibraryFileVersions.CustomMetadataJson`.
-- Needs verification across all 4 DB providers (`SQLite`, `PostgreSQL`, `SQL Server`, `MySQL`) that every created list produces its dedicated table and stays synchronized with `ListItems` / `ListItemVersions`.
+**Partial** means the source implements part of a workflow. **Missing** means the review found no end-to-end implementation. **Unverified** means source inspection cannot establish the outcome. The closure criteria below describe work still to be demonstrated.
 
-### Library settings missing
+## P0 · Access and deletion
 
-No dedicated settings workflow exists for:
+### P0-1 · WebDAV version visibility and folder permissions · Code updated, verification pending
 
-- Name and URL key
-- Description
-- Field schema editing
-- Folder/WebDAV behavior
-- Allowed and blocked extensions
-- Maximum file size
-- Maximum file count and storage
-- Version retention and maximum versions
-- Required metadata
-- Legal hold
-- Library permissions
-- Publishing and approval workflow
-- Enable, archive, delete, export, or import
+**AA-01, AA-06, API-03, LL-03, LL-07** · [File selection](../src/Intranet.Web/WebDav/WebDavEndpointExtensions.cs#L93) · [Folder operations](../src/Intranet.Web/WebDav/WebDavEndpointExtensions.cs#L230)
 
-[LibraryDefinition](/c:/ws/AiIntranet/src/Intranet.Domain/Entities/LibraryDefinition.cs) contains only identity, database, name, slug, and fields.
+Direct paths now use the caller-visible version. Hidden files no longer fall back to an unfiltered record. Folder copies use visible versions and folder moves check child permissions and holds before modifying the tree. A PUT against a stale or hidden newer version is rejected. The [Docker trial stacks](../README.md#try-mysql-postgresql-and-sqlite-side-by-side) expose these routes directly over HTTPS.
 
-[ILibraryStore](/c:/ws/AiIntranet/src/Intranet.Application/Abstractions/ILibraryStore.cs) has no update/delete/archive operation for the library definition.
+**Close when** Windows Explorer and API evidence confirms that direct reads, metadata, range requests and folder operations preserve draft isolation and unique permissions on each database. A denied child must leave the operation unchanged. Lock handling and interrupted writes remain separate concerns under P1-C5.
 
-### Wrong UI behavior
+### P0-2 · List deletion skips retention and can ignore unique item permissions
 
-- The generic edit flow in [workspace.js](/c:/ws/AiIntranet/src/Intranet.Web/wwwroot/app/workspace.js) sends `PUT` operations for site/list/library objects, but no matching update endpoints exist.
-- There are no Settings buttons for sites, subsites, lists, or libraries.
-- Site creation omits locale/public-read settings from the UI.
-- Subsite creation exposes inheritance but no post-creation settings or ACL editor.
-- List/library creation exposes fields but no quota, retention, version, approval, or permission settings.
-- The “Column settings” disclosure cannot modify the schema.
+**AA-06, AD-07, LL-03, RT-01** · [Delete route](../src/Intranet.Web/Program.cs#L1136) · [Archive store](../src/Intranet.Data/DapperListItemStore.cs#L104) · [Library deletion](../src/Intranet.Web/Cms/ContentEndpoints.cs#L96) · [Retention service](../src/Intranet.Security/RetentionPolicyService.cs#L9)
 
-### Required corrections
+The list route accepts Delete on the parent list **or** on the item. A parent grant can therefore suffice even when the item has unique restrictions. The route archives the item without calling `CanDeleteAsync` or removing its search entry. The library path already checks item holds and the retention service. That service currently checks active legal holds on the exact target only.
 
-Add:
+**Close when** the effective item permission and all applicable holds are evaluated before archive, delete or purge through any channel. Held items must remain unchanged, return the documented conflict and produce an audit record. A successful archive must also make the item disappear from delivery and search, even if index removal is delayed.
 
-- `PUT / DELETE` operations for sites
-- `PUT / DELETE` operations for subsites
-- `PUT / DELETE` operations for lists
-- `PUT / DELETE` operations for libraries
-- Settings UI panels
-- Mutation methods in stores
-- Permission checks and audit entries for every settings change
+## Templates and business applications
 
-## 4. Skill governance
+### What the current code provides
 
-### Critical
+| Workflow | Evidence and current behavior |
+| --- | --- |
+| Select and create · ST-05, ST-06, ST-09, LL-09 | The [Vue gallery](../src/Intranet.Web/wwwroot/app/template-catalog.js), [workspace](../src/Intranet.Web/wwwroot/app/workspace.js) and [collection controls](../src/Intranet.Web/wwwroot/app/collection.js) are connected to the [template endpoints](../src/Intranet.Web/Cms/TemplateEndpoints.cs#L42). The [starter catalog](../src/Intranet.Web/Cms/StarterTemplates.cs) includes 10 site, 10 list and 4 library templates. Creation accepts a template and a content choice. |
+| Save and approve · ST-05, ST-08, LL-09 | [Scoped save routes](../src/Intranet.Web/Cms/TemplateEndpoints.cs#L88) support sites, subsites, lists and libraries. Capture requires management rights. Saves default to private and structure only. A user with source approval rights receives automatic approval for a private save. Sharing by a non-admin needs global approval. Approved shared templates become available across the organization. |
+| Capture and provision · ST-06, ST-07, LL-09 | [Capture](../src/Intranet.Web/Cms/TemplateCapture.cs) includes selected structure, descendants, fields, views, folders and local published skills. Optional content includes readable published rows, file bytes and metadata, pages and eligible library-backed apps. [Provisioning](../src/Intranet.Web/Cms/TemplateProvisioner.cs) assigns new IDs and uses destination permissions. Copied app assets and changed skill text enter review as drafts. Rows and ordinary files are published. |
+| Download and integrity · ST-08, SA-03 | The [package service](../src/Intranet.Infrastructure/Templates/TemplateService.cs) stores packages in the database. Version 2 checks protected metadata, archive integrity and file hashes. Legacy packages use the earlier signing key and have a narrower payload. The snapshot intentionally excludes source ACLs, old revisions, managed credentials, connector configuration and jobs. |
 
-- Site creation [directly publishes seeded default skills](/c:/ws/AiIntranet/src/Intranet.Data/SiteCollectionStore.cs:117), bypassing draft and approval governance.
-- Subsite creation seeds drafts, but there is no complete existing-skill editing workflow.
-- `SaveDraftAsync` does not update a known existing skill record; it saves the supplied object.
-- The API [creates a new skill](/c:/ws/AiIntranet/src/Intranet.Web/Program.cs:1414) instead of locating and updating an existing one.
-- Standard WebDAV/WebDAV upload protection is not sufficient for every governed skill path.
+### Remaining template work
 
-### Required corrections
+| ID | Finding | Closure criteria |
+| --- | --- | --- |
+| P1-T1 · Partial · ST-06, LL-09 | [Site creation](../src/Intranet.Web/Program.cs#L747) persists the destination before the [provisioner](../src/Intranet.Web/Cms/TemplateProvisioner.cs#L42) writes descendants, schemas, rows, files, pages and apps separately. A late validation, scan or storage failure can leave a partially populated destination. Package bytes can also outlive a failed record save. | Extend the existing dependency and extension checks to cover capacity and other upload limits. Stage or track provisioning across databases, hide incomplete targets and provide rollback or idempotent resume. Clean up orphan package chunks. Retrying must not duplicate content. |
+| P1-T2 · Partial · ST-08, SA-03 | Structural exclusions protect managed settings. The exclusion manifest cannot establish that free text, field defaults, JSON, Markdown, application code or uploaded files contain no secrets. A shared snapshot can redistribute content beyond its source audience. | Show the intended audience and included objects before approval. Apply the export policy to nested content and files, flag or exclude sensitive material, and let approvers inspect the sanitized package. Make approval and download traceable. |
+| P1-T3 · Partial · ST-06, ST-08, LL-09 | The gallery provisions from a record already in the installation. No independent ZIP upload/import path was found. The protected package binding depends on key material. The [planner](../src/Intranet.Web/Cms/TemplatePlan.cs) resolves internal dependencies but cannot automatically supply external lookup targets, local groups from another site or cyclic dependencies. [Link rewriting](../src/Intranet.Web/Cms/TemplateProvisioner.cs#L26) covers known paths and IDs only. | Define the trust and key requirements for a transfer. Validate package version, size, integrity and target permissions before writes. Show unresolved references and allow safe mapping or reject the plan clearly. Check nested links, media, lookups, groups and translated pages in the destination. |
+| P1-T4 · Partial · ST-09, LL-11–LL-13 | Starter schemas and views cover the requested themes. They do not deliver full discussion threads, replies, reactions, subscriptions, moderation, editorial comments, recurring calendar events, attendee reminders, task dependencies, progress notifications or collaborative whiteboard sessions. | Complete the domain actions, permission checks, APIs and user interfaces for each starter. Keep customized fields and views reusable when a user saves it again. |
+| P1-T5 · Partial · AI-09 | A site snapshot may carry a published app. [Offline export](../src/Intranet.Infrastructure/Ai/OfflineMockupExporter.cs) and the [browser bridge](../src/Intranet.Web/wwwroot/app/sandbox.js) implement overlapping SDK behavior. No standalone app template workflow was found. | Save, approve and instantiate an app independently. Rebind its approved dependencies and keep offline mock data and SDK behavior consistent. Keep offline persistence confined to exported apps. |
+| P2-T6 · Partial · ST-05–ST-08, LL-09 | The gallery supports save, approve, use and download. There is no complete revision, withdrawal or retirement workflow. Package processing is memory-bound and capped at 256 MiB. | Provide owner and administrator lifecycle controls, show the package limit before capture and make large captures bounded and recoverable. |
 
-- Load and edit existing skill records.
-- Set drafts to `PendingApproval`.
-- Expose only `PublishedMarkdown` to AI live-context delivery.
-- Require Global Admin approval for Global Technical/Security skills.
-- Require approval for every site/subsite skill publication.
-- Prevent direct filesystem/WebDAV overwrite of governed records.
+**Scope of portability** — Creating another site from a stored template, importing a downloaded package and restoring a full installation are three different operations. Only the first has a connected provisioning workflow in this review.
 
-## 5. Quotas
+## Sites, data and content management
 
-### Critical
+| ID and requirements | Current implementation | Remaining work |
+| --- | --- | --- |
+| P1-C1 · PF-03, ST-03, ST-04, TC-02 | The [setup wizard](../src/Intranet.Web/Setup/SetupEndpoints.cs) provides SQLite, SQL Server, PostgreSQL and MySQL selection, membership by default and a first administrator. [Content database administration](../src/Intranet.Web/Setup/IntegrationEndpoints.cs#L46) registers and migrates databases. [Top-level site creation](../src/Intranet.Web/Program.cs#L726) is restricted to GlobalAdmin and can target an active database. | Registration uses `long.MaxValue` for capacity. Add editable capacity, usage and placement checks. Define how to move an existing site while preserving IDs, file chunks and permissions. Provider parity is unverified. |
+| P1-C2 · ST-01, ST-02, AA-05–AA-07 | [Virtual paths](../src/Intranet.Web/Middleware/SiteSlugResolverMiddleware.cs) resolve nested sites, collections, pages and apps. [Site settings](../src/Intranet.Web/Cms/SiteEndpoints.cs#L133) allow editing a root site's title and description. Subsite creation, default groups, inheritance, [membership and permission editing](../src/Intranet.Web/Cms/AccessEndpoints.cs) exist. | Complete post-creation subsite settings and administration of locales, allowed origins and publication policy. Define safe archive, removal and reparenting behavior including descendant links, permissions and holds. |
+| P1-C3 · LL-01, LL-04–LL-06 | [Dynamic list migrations](../src/Intranet.Data/DynamicListMigrationService.cs#L72) manage per-list tables and indexes. Library files use database chunks and version metadata. [Column definitions](../src/Intranet.Web/Cms/ColumnSchema.cs), list schema changes with conflict detection and [batched permission-aware lookups](../src/Intranet.Data/ServerSideLookupResolver.cs) exist. | [Library updates](../src/Intranet.Web/Cms/SiteEndpoints.cs#L274) lack equivalent field editing. [List views](../src/Intranet.Web/Program.cs#L1174) have create and read routes. Complete edit, delete, default-view selection, publishing and validation settings. Verify the full LL-04 field matrix across editor, API, storage, filtering and template reuse on every provider. |
+| P1-C3a · LL-04, LL-05, XS-01 | The [lookup and media pickers](../src/Intranet.Web/wwwroot/app/columns.js#L52) request one page of up to 500 entries per source. The [API](../src/Intranet.Web/Cms/ContentEndpoints.cs#L49) caps the page size at 500. [Lookup creation](../src/Intranet.Web/Cms/ColumnSchema.cs#L47) requires the same site collection, even though the resolver has a cross-site grant check. | Add permission-aware search and paging so later records are selectable. Expose approved external lookup targets only when a valid grant exists. Recheck rights when resolving saved values. |
+| P1-C4 · LL-02, LL-03 | [List versioning](../src/Intranet.Application/ListItemVersioningService.cs) covers drafts, review, scheduling, publication, comparison and restore. [Library publishing](../src/Intranet.Web/Cms/FilePublisher.cs) promotes a draft version. The UI exposes current content and previews. | Add a browsable history and policy-controlled version removal. Revalidate [restored list values](../src/Intranet.Application/ListItemVersioningService.cs#L162) against the current schema. Complete library review, scheduling, comparison and restore. Ensure historical bytes and metadata stay consistent after rename or move and the published version stays available during editing. |
+| P1-C5 · LL-07, LL-08 | [WebDAV discovery and verbs](../src/Intranet.Web/WebDav/WebDavEndpointExtensions.cs#L20), [PAT authentication](../src/Intranet.Web/Security/BasicPatAuthenticationHandler.cs), Explorer entry points and database lock rows exist. | [Lock acquisition](../src/Intranet.Web/WebDav/WebDavEndpointExtensions.cs#L416) removes existing locks. Writes do not consistently honor lock tokens. Enforce ownership, expiry, refresh and conflict responses, check unlock results and return accurate property status. Bound PUT buffering before upload validation. Explorer interoperability remains unverified. |
+| P1-C6 · LL-08, SP-01 | [Upload validation](../src/Intranet.Infrastructure/Libraries/LibraryUploadService.cs#L57) applies extension, type and size controls and supports [ClamAV](../src/Intranet.Infrastructure/Malware/ClamAvTcpScanner.cs). Scanner unavailability can be allowed by policy and audited. | Add site-level extension blacklists alongside global rules. Apply them consistently to browser, API, Explorer, app and template uploads. Clearly distinguish disabled scanning, unavailable scanning and a clean scan in operational reporting. |
+| P1-C7 · LL-14 | Authorized range reads and file downloads provide the basic delivery path. | Complete the database-backed caption, thumbnail, metadata and playback-progress APIs and UI. Apply streaming thresholds and authorized lazy-download fallback for unsupported formats or large videos. Add transcoding only when enabled. |
 
-- Quota enforcement is wired only for library uploads.
-- List item creation has no quota check.
-- List version creation has no quota check.
-- Library version creation is not consistently quota-checked.
-- Item count, file count, storage, file size, and version count limits are not enforced as one atomic policy.
-- Warning-threshold status and payload are not used consistently.
+## Governance, recovery and deployment
 
-### Wrong implementation
+### P1-G1 · Quotas are only partially enforced
 
-- [QuotaEnforcementService.cs](/c:/ws/AiIntranet/src/Intranet.Security/QuotaEnforcementService.cs) has no race-safe reservation or concurrent-usage protection.
-- `GetUsageAsync` and count methods are separate queries and can become stale before the write.
-- The service checks usage but does not enforce all operations with the same resource and transaction.
-
-### Required corrections
+**LL-10** · [Policy endpoint](../src/Intranet.Web/Program.cs#L815) · [Upload accounting](../src/Intranet.Infrastructure/Libraries/LibraryUploadService.cs#L108) · [Count queries](../src/Intranet.Data/LibraryStore.cs#L71) · [Enforcement](../src/Intranet.Security/QuotaEnforcementService.cs)
 
-- Enforce list item creation before write.
-- Enforce list version creation before write.
-- Enforce library upload, replacement, and version creation.
-- Add atomic quota reservation/usage updates.
-- Preserve `QUOTA_EXCEEDED`, quota headers, and 413/422 behavior in all quota paths.
-
-## 6. Retention and legal hold
+The upload service reads counters separately, passes zero existing versions and counts a replacement as an added file. Item and file counts use the same rows, including archived entries. The review found no equivalent reservation for list writes. The middleware already translates quota errors into HTTP responses with quota information.
 
-### Critical
+**Close when** storage, item, file, file-size and version limits reflect the actual change on create, replace, restore, copy and template provisioning. Reserve capacity atomically so simultaneous writes cannot consume the same remaining allowance. Show current usage, warnings and hard limits to owners. Define when archived or retained data releases capacity.
 
-- Retention targets are not inherited from Site/List/Library/ContentType settings.
-- `AgeDays` is never processed.
-- No service permanently purges, soft-deletes, or archives objects based on policy.
-- No scheduled retention worker exists.
-- A policy can only be matched approximately by exact resource ID.
-- List deletion is not implemented with the same legal-hold protection as library deletion.
+### P1-G2 · Retention administration and execution are incomplete
 
-### Wrong implementation
+**AD-07, LL-03** · [Policy creation](../src/Intranet.Web/Program.cs#L833) · [Policy store](../src/Intranet.Data/RetentionPolicyStore.cs) · [System jobs](../src/Intranet.Worker/SystemJobsHostedService.cs)
 
-- [RetentionPolicyService.cs](/c:/ws/AiIntranet/src/Intranet.Security/RetentionPolicyService.cs) is a deletion guard, not a retention engine.
-- It does not distinguish the target type or hierarchy.
-- It audits only exact-resource policy matches.
-- Library items may have a `LegalHold` field, but this field is not connected to a complete target-policy service.
+Policy creation and exact-target hold checks exist. Complete list, review, assignment, enable, disable and hold-release operations. Resolve rules across site, list, library and content type. Add scheduled age and last-activity evaluation, auditable archive, soft delete and purge, with held objects skipped. Apply the same decision service to interactive operations in P0-2.
 
-### Required corrections
+### P1-G3 · Backup export exists, recovery remains incomplete
 
-- Implement hierarchy and ContentType policy resolution.
-- Implement age calculation from create time or last modification.
-- Implement soft-delete, purge, and archive actions.
-- Block both user deletion and retention purge for active legal holds.
-- Emit audit records for every hold and purge decision.
+**SP-04, PF-04, SA-01** · [Backup endpoint](../src/Intranet.Web/Program.cs#L846) · [Export service](../src/Intranet.Infrastructure/Backups/DatabaseBackupService.cs#L25) · [Connection selection](../src/Intranet.Providers/DatabaseConnectionFactory.cs#L39)
 
-## 7. Versioning
+The administrator can download a ZIP containing a manifest and table data, including dynamic list tables. The default content database uses the core connection. Additional databases are read under separate transactions, so the export does not establish one recovery point across databases. The archive is assembled in memory and contains sensitive data, including key records. Encrypted vault values alone do not protect the whole archive.
 
-### Backend that exists
+1. Coordinate the recovery point, record provider and schema versions, protect archive confidentiality and integrity, and stream large exports. Include an inventory of all content databases and required external dependencies.
+2. Supply a restore procedure or importer with preflight checks, target connection remapping, restore order, handling of interrupted restores and rollback. Document recovery of the [protected bootstrap configuration](../src/Intranet.Data/LocalFileDatabaseConfigurationService.cs), bootstrap keys, database data-protection keys and any external vault or master key. Keep recovery secrets separately protected.
+3. Establish recovery evidence on a clean server. Reconcile site paths, dynamic tables, versions, file hashes, permissions, audit history and templates. Confirm sign-in and secret decryption before enabling connectors and scheduled jobs. Define backup schedules, off-host storage and retention.
 
-- Lists support draft, review, scheduled, published, major, and minor versions.
-- Publishing advances the published major version.
-- Restore and compare services exist for list items.
-- Libraries calculate major/minor versions for file replacements.
+### Platform controls
 
-### Missing version UI
-
-- No list or library version-history view exists.
-- No restore action exists in the UI.
-- No compare action exists in the UI.
-- The UI only displays current `major.minor`.
-- It does not list historical versions.
-- It does not expose published/draft version selection.
-
-### Missing version APIs
-
-- Library versions have no history endpoint.
-- Library versions have no compare or restore endpoint.
-- List version history is not exposed by a dedicated API.
-- No API exposes library published/draft version details in a consistent history form.
-
-### Incorrect version behavior
-
-- Publishing a library item can replace status and version values differently from list publication semantics.
-- Library draft replacement behavior is not configurable.
-- Restore creates a draft at list level but may not validate field uniqueness or field values consistently.
-- Scheduled publication and restore lack adequate UI and test coverage.
-- Template export does not preserve list or library version history.
-- Template restore does not restore versions or published state.
-- Backup export preserves raw tables, but restore is not implemented or validated.
-- `MaxVersionCount` is not enforced across every draft, review, replacement, restore, or publication operation.
-
-### Required corrections
-
-- Add list version-history and library version-history APIs.
-- Add compare and restore actions for both lists and libraries.
-- Add settings for major/minor behavior and version retention.
-- Enforce maximum version counts synchronously.
-- Preserve versions and status in templates.
-- Verify version references during backup restore.
-
-## 8. Backup and restore
-
-### Critical
-
-- [DatabaseBackupService.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Backups/DatabaseBackupService.cs) creates snapshots but there is no restore implementation.
-- The snapshot buffers the **entire** database (including `FileChunks`) in a `MemoryStream`, risking `OutOfMemoryException` on large databases.
-- The archive is a plain, unencrypted ZIP containing unencrypted `VaultFallbackSecrets` JSON (`SP-04`, `SA-03`).
-- Automated backup scheduling, retention/pruning, off-instance copies, and RPO/RTO targets are missing.
-- The snapshot can omit the default content database.
-- Snapshot data has no signed manifest or archive checksum after package creation.
-- Restore approval workflow, validation, ACL reconstruction, data-protection-key verification, and cross-database consistency checks are missing.
-- There is no documented restore test or recovery runbook.
-
-### Required corrections
-
-- Stream snapshots directly to encrypted storage (e.g., AES-256-GCM with Vault-managed key) instead of buffering in `MemoryStream`, and protect/exclude raw `VaultFallbackSecrets`.
-- Add scheduled backups (`BackupJob`), retention policies, off-instance replication, and documented RPO/RTO targets.
-- Implement restore approval workflow and restore into approved target databases.
-- Validate schema versions and table/row integrity.
-- Use signed manifests and checksums.
-- Add restore validation tests and a documented recovery procedure.
-
-## 9. Public access and routing
-
-- `AllowPublicPublishedRead` is stored but never enforced.
-- Site resolution requires an authenticated identity before unknown-site handling.
-- Public published pages and content will not work anonymously.
-- Unknown site and unapproved host behavior must be checked separately to avoid leaking existence or leaking host configuration.
-
-## 10. Antivirus availability policy
-
-An administrator can now configure malware scanning and the explicit fail-open behavior for document uploads. The policy is exposed through:
-
-- `GET /api/v1/admin/settings`
-- `PUT /api/v1/admin/settings/malware`
-
-The default behavior remains fail-closed. When the antivirus service is unavailable, uploads are rejected unless the administrator enables `AllowUploadWhenUnavailable`.
-
-When fail-open is enabled:
-
-- Extension, MIME/magic-byte, size, and quota checks still apply.
-- Uploaded bytes are still written through the quarantine store before persistence.
-- The policy decision is recorded as `MalwareScanUnavailable` with `AllowedByPolicy`.
-- The deployment-level `MalwareScan:Enabled=false` policy remains a hard disable and does not require fail-open configuration.
-
-## 11. Verification gaps
-
-No tests cover:
-
-- AAM rejection, canonical redirect, and HTTPS bypass
-- Template export, manifest, secret removal, and restore
-- Skill draft isolation and approval
-- List and library settings updates
-- List item and version quota enforcement
-- Library quota enforcement
-- Legal hold deletion and retention purge
-- Backup export/restore consistency
-- Version history, compare, and restore
-- Public published-read access
-- HTTPS redirects and TLS policy
-
-## 12. Search, indexing, and ACL security
-
-### Critical
-
-- [DatabaseSearchIndexAdapter.cs](/c:/ws/AiIntranet/src/Intranet.Data/DatabaseSearchIndexAdapter.cs) executes `SELECT PayloadJson FROM SearchDocuments ORDER BY UpdatedUtc DESC` with no `WHERE` clause, loading the entire index into RAM.
-- Line 44 (`document.AllowedPrincipals.Count == 0 || ...`) **fails open**, exposing documents with empty ACLs to any authenticated user.
-
-### Missing
-
-- No outbox-driven `SearchIndexJob` or manual index rebuild API (`RT-02`).
-- No external `OpenSearch` or `Lucene.NET` adapter (`RT-01`); only the in-memory-filtering DB adapter exists.
-
-## 13. Docker Compose, architecture stubs, and hygiene
-
-### Critical
-
-- [docker-compose.yml](/c:/ws/AiIntranet/docker/docker-compose.yml) runs `vault` with `command: ["server", "-dev"]` and `opensearch` with `DISABLE_SECURITY_PLUGIN: "true"`, and [docker-compose.prod.yml](/c:/ws/AiIntranet/docker/docker-compose.prod.yml) does not override either.
-- The `worker` service in [docker-compose.yml](/c:/ws/AiIntranet/docker/docker-compose.yml) has no database connection string, `SECRETS_MASTER_KEY`, or volumes wired.
-
-### Wrong or incomplete architecture
-
-- [Intranet.Api/Class1.cs](/c:/ws/AiIntranet/src/Intranet.Api/Class1.cs) and [Intranet.Sandbox/Program.cs](/c:/ws/AiIntranet/src/Intranet.Sandbox/Program.cs) are empty stubs. The [worker](../src/Intranet.Worker/WorkerServiceCollectionExtensions.cs) now runs both system jobs and user schedules in dedicated or in-process mode.
-- [Program.cs](/c:/ws/AiIntranet/src/Intranet.Web/Program.cs) is a ~99 KB monolith hosting endpoints that belong in `Intranet.Api`.
-- [LocalFileDatabaseConfigurationService.cs](/c:/ws/AiIntranet/src/Intranet.Data/LocalFileDatabaseConfigurationService.cs) stores `database-config.json` and `bootstrap-keys/` on local disk, and [Program.cs](/c:/ws/AiIntranet/src/Intranet.Web/Program.cs) keeps a no-op `SimpleXmlDecryptor` returning raw XML unchanged.
-- `temp/admin_body.json`, `temp/login_body.json`, and `temp/setup_body.json` remain in the repository root and should be removed/gitignored.
-
-## 14. Secrets, credential rotation, AI, and outbound connectors
-
-### High priority bugs
-
-- **Amazon Bedrock auth (`CN-01`):** [AiModelGateway.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Ai/AiModelGateway.cs) attaches `Authorization: Bearer {apiKey}` for Bedrock Converse instead of AWS SigV4 signing.
-- **Credential rotation rollback (`SA-02`):** [CredentialRotationService.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Secrets/CredentialRotationService.cs) sets `Status = Failed` on error without rolling back `ActiveSlot`/secret pointers or running a post-cutover connectivity check. [DatabaseCredentialRotator.cs](/c:/ws/AiIntranet/src/Intranet.Providers/DatabaseCredentialRotator.cs) does not guard against null/empty secret strings before opening the admin connection.
-- **Duplicated Offline Mockup SDK (`AI-09`):** [OfflineMockupExporter.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Ai/OfflineMockupExporter.cs) aliases `libraries: collection` to the same `rows` array as `lists`, while [sandbox.js](/c:/ws/AiIntranet/src/Intranet.Web/wwwroot/app/sandbox.js) holds a second diverging copy with no `libraries` API.
-- **Fragile AI app validation:** [GeneratedAppValidator.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Ai/GeneratedAppValidator.cs) uses regex patterns easily bypassed via bracket notation (`document['cookie']`). Runtime `<iframe sandbox="allow-scripts">` isolation in [AppFrame.cs](/c:/ws/AiIntranet/src/Intranet.Web/Cms/AppFrame.cs) and [sandbox.js](/c:/ws/AiIntranet/src/Intranet.Web/wwwroot/app/sandbox.js) is properly configured without `allow-same-origin`.
-
-### Missing features
-
-- **Outbound OData & GraphQL clients (`CN-02`):** [OutboundConnectorClient.cs](/c:/ws/AiIntranet/src/Intranet.Infrastructure/Connectors/OutboundConnectorClient.cs) is only a 21-line raw JSON sender (no OData `$select`/`$filter`/`@odata.nextLink`, no GraphQL query client, no field mapping, no retry/backoff, no auth injection).
-- **AI tool-calling, Plan/Confirm & Markdown sync (`AI-05`, `AI-06`, `AI-08`):** `/ai/chat` only proxies text completions with no API/job tool execution, no confirmation workflow, and no automatic `app-reference.md` / `app-context.md` sync. The iframe bridge in [sandbox.js](/c:/ws/AiIntranet/src/Intranet.Web/wwwroot/app/sandbox.js) only permits `lists.read` and `libraries.read` (no writes).
-
-## 15. WebDAV, email, media, auth, and platform gaps
-
-- **WebDAV (`LL-07`):** [WebDavEndpointExtensions.cs](/c:/ws/AiIntranet/src/Intranet.Web/WebDav/WebDavEndpointExtensions.cs) omits `OPTIONS`, `LOCK`, and `UNLOCK` despite `LibraryLocks` existing in migrations, breaking Windows Explorer mounting/editing.
-- **Inbound email-to-list (`SMTP-06`–`SMTP-16`):** No IMAP polling worker, no inbound mail-gateway endpoint, no MIME attachment parsing/quarantine, no `Message-ID` deduplication, no per-list routing/column mapping, and no `In-Reply-To`/`References` reply threading.
-- **Media metadata & transcoding (`LL-14`, `TR-09`):** `MediaCaptions` and `VideoPlaybackProgress` tables exist in migrations, but no REST endpoints or `IMediaTranscoder` implementation exist.
-- **SAML 2.0 (`AA-02`):** OIDC, OAuth, and LDAP exist, but no SAML 2.0 handler is implemented.
-- **Swagger permission filtering (`API-02`):** No `IDocumentFilter` strips unauthorized endpoints per caller, and all three env documents (`development`, `test`, `production`) are exposed once authenticated as `GlobalAdmin`/`Developer`.
-- **SignalR backplane (`RT-03`):** No Redis or DB-polling backplane is configured for multi-replica scale-out.
-- **Scheduled jobs (`RT-04`, `RT-05`)**. [Business schedules](../src/Intranet.Worker/JobScheduler.cs) support cron, interval and one-time jobs. [SystemJobsHostedService.cs](../src/Intranet.Worker/SystemJobsHostedService.cs) still lacks separate retention, search indexing and backup jobs.
-- **Template UI wiring (`ST-09`, `LL-11`–`LL-13`):** [portal-views.js](/c:/ws/AiIntranet/src/Intranet.Web/wwwroot/app/portal-views.js) states template provisioning/editing is not connected yet; interactive Wiki/Blog/Calendar/Discussion/Whiteboard/Tasks/Projects views and APIs (comments, subscriptions, reactions, moderation, recurrence, attendees, whiteboard snapshots) are missing.
-
-## 16. Missing REST API endpoints and query behavior
-
-### Missing admin & governance endpoints
-
-- **Users, roles & global groups (`AA-04`, `AD-01`):** No `GET`/`PUT`/`PATCH` `/api/v1/admin/users` (list, activate/deactivate, assign/revoke roles), no `/api/v1/admin/roles`, and no general `POST /api/v1/admin/groups` (only `OrgUnit` via `/api/v1/admin/departments`).
-- **Cross-site grants (`XS-01`–`XS-04`):** Zero `/api/v1/admin/cross-site-grants` endpoints exist to request, approve, list, or revoke grants even though the store and service exist.
-- **Audit logs (`AD-06`, `API-06`):** No `GET /api/v1/admin/audits` or export endpoint.
-- **Managed DB accounts (`SA-02`):** Only `POST /api/v1/admin/vault/accounts/{id}/rotate` exists; no `GET`/`POST`/`PUT` `/api/v1/admin/vault/accounts`.
-- **Quotas, retention & content DBs (`ST-04`, `LL-10`, `AD-07`):** Missing `GET` quota usage/warnings, `GET`/`PUT`/`DELETE` retention policies & legal-hold listing/toggles, and `PUT`/`DELETE` content database capacity/placement management.
-- **Scheduled jobs and connectors (`RT-04`, `RT-05`, `CN-02`, `CN-03`)**. Site, subsite, published app and admin [job endpoints](../src/Intranet.Web/Jobs/JobEndpoints.cs) are available. The site connectors API remains outstanding.
-- **AI quotas & global skills (`AD-03`, `AD-05`, `AI-03`):** Missing group-level AI quota endpoints, `GET` quota listing, pending skill-approval queue, and global org-wide skill CRUD.
-
-### Missing content, library & query behavior
-
-- **List/library lifecycle (`API-01`, `LL-02`, `LL-03`):** Missing `.../bulk` (with partial-success DTO), `.../export?format=csv|json`, list item `DELETE`/`unpublish`/`archive`, library `unpublish`/`archive`, REST library `move`/`copy`/`rename`/folder/lock endpoints (currently WebDAV-only), `GET /api/v1/templates`, and `DELETE /api/v1/templates/{id}`.
-- **Query/pagination contract (`API-04`):** [ContentEndpoints.cs](/c:/ws/AiIntranet/src/Intranet.Web/Cms/ContentEndpoints.cs) loads all list item versions into RAM and returns a raw JSON array instead of the standard pagination envelope (`items`, `page`, `pageSize`, `totalCount`, `hasMore`, `locale`, `correlationId`). [Program.cs](/c:/ws/AiIntranet/src/Intranet.Web/Program.cs) blocks filtering/sorting when `preview=true`, and `?q=`/`?viewId=`/`?groupBy=`/`?fields=`/`?locale=` are missing on list queries.
-- **Filter escaping & operators:** [DapperListQueryBuilder.cs](/c:/ws/AiIntranet/src/Intranet.Data/DapperListQueryBuilder.cs) does not escape `%`/`_` in `LIKE` `contains` filters and omits `startsWith`, `in`, `between`, and `isEmpty`.
-
-## 17. Additional test suite gaps
-
-- [tests/Intranet.Tests.Integration/UnitTest1.cs](/c:/ws/AiIntranet/tests/Intranet.Tests.Integration/UnitTest1.cs) and [tests/Intranet.Tests.E2E/UnitTest1.cs](/c:/ws/AiIntranet/tests/Intranet.Tests.E2E/UnitTest1.cs) are empty placeholders.
-- No 4-DB Testcontainer matrix (`SQLite`, `PostgreSQL`, `SQL Server`, `MySQL`), no DB portability mount test, no credential-rotation rollback/grace test, no SSRF/draft-leak/iframe-isolation suite, and no Playwright responsive/200%-zoom/`file://` mockup E2E tests.
-
-## Recommended implementation priority
-
-1. **P0 (Security & Data Safety):** Fix `DatabaseSearchIndexAdapter` fail-open ACL, remove `vault -dev` and `DISABLE_SECURITY_PLUGIN: "true"` from base/prod Compose, encrypt/stream backups (protecting `VaultFallbackSecrets`), add rollback + connectivity check to `CredentialRotationService`, remove `temp/`, and enforce HTTPS/HSTS + fix AAM bootstrap-host bypass.
-2. **P1 (Core Architecture & Existing Gaps):** Complete settings APIs/UI for sites, subsites, lists, and libraries, implement `OPTIONS`/`LOCK`/`UNLOCK` in WebDAV, implement AWS SigV4 for Bedrock, standardize list pagination envelopes + escape `LIKE` wildcards, add quota checks to all list/library version ops, fix skill approval & duplicated offline mockup SDK.
-3. **P2 (Missing Capabilities & Tests):** Implement missing admin/governance REST endpoints (`users`, `roles`, `cross-site-grants`, `audits`, `vault/accounts`, `connectors`, `group AI quotas`, `bulk`, `export`, `versions`), inbound email-to-list, OData/GraphQL outbound adapters, retention scheduling, template export/restore + interactive template UIs, AI tool-calling + Markdown sync, media captions/progress/transcoding, SAML 2.0, backup restore approval/verification, and real Integration + E2E tests.
+| ID and requirements | Evidence | Remaining work |
+| --- | --- | --- |
+| P1-G4 · AD-08, AD-09, SP-02 | [Alternate access mappings](../src/Intranet.Web/Middleware/AamHostValidationMiddleware.cs#L12) check active hosts and canonical redirects. [Admin routes](../src/Intranet.Web/Program.cs#L760) support creation and deactivation. Bootstrap hosts bypass normal validation before setup state is considered. | Limit the exception to initial configuration. Complete edit and reactivation, validate host, port, TLS and authentication context together and prevent conflicting canonical mappings. |
+| P1-G5 · PF-01, SP-02, TC-07, TC-09 | [Caddy](../docker/proxy/Caddyfile) proxies to the internal HTTP listener. [Compose](../docker/docker-compose.yml#L103) defaults to in-process work and supplies configuration and shared storage to the optional worker. The optional Vault and search profiles include development settings. | Document trusted proxy and forwarded-header behavior, enforce HTTPS at the boundary and verify backend isolation. The [production override](../docker/docker-compose.prod.yml) must prevent development Vault mode and disabled search security when those profiles are selected. Internal HTTP alone does not establish public exposure. |
+| P1-G6 · SA-01–SA-03 | A [database envelope provider](../src/Intranet.Infrastructure/Secrets/DatabaseEnvelopeSecretProvider.cs) and [Vault provider](../src/Intranet.Infrastructure/Secrets/HashiCorpVaultSecretProvider.cs) exist. [Credential rotation](../src/Intranet.Infrastructure/Secrets/CredentialRotationService.cs#L33) changes the active slot before all refresh steps finish. Failure is recorded without a reliable rollback. | Validate the new credentials with a fresh connection, preserve the working slot until cutover succeeds, recover from refresh failure and audit the result. Complete administrator management of database service accounts and least-privilege assignments. |
+
+## Identity, headless delivery and administration
+
+| ID and requirements | What is present | Gap and closure criteria |
+| --- | --- | --- |
+| P1-A1 · AA-02–AA-05, AD-01 | [Provider setup](../src/Intranet.Security/SetupAuthentication.cs) includes Microsoft, Google, OIDC, OAuth 2.0, SAML and LDAP alongside local accounts. [SAML registration](../src/Intranet.Security/ConfiguredOpenIdConnectExtensions.cs#L70), [member creation](../src/Intranet.Web/Setup/IntegrationEndpoints.cs#L49), department management and site membership controls exist. | Complete user listing, activation, deactivation, role assignment and organization-wide group management. Verify enabled personal Microsoft accounts (Outlook, Hotmail, Live), Entra tenants, Google, generic providers, SAML metadata and LDAP/LDAPS against real configurations, including disabled accounts and first sign-in without manual registration. |
+| P1-A2 · XS-01–XS-04 | [Cross-site governance](../src/Intranet.Security/CrossSiteGovernanceService.cs) is consulted by the lookup resolver. | Expose request, review, approval, expiry and revocation for scoped read and edit grants. Enforce the approved source, destination, actor and action across integrations. Provide documented, time-limited system-account elevation with an audit trail. |
+| P1-A3 · AA-01, API-01, API-03 | [Authentication middleware](../src/Intranet.Web/Program.cs#L224) protects content before site resolution. [Item endpoints](../src/Intranet.Web/Program.cs#L712) have both ID-based and site-relative forms. | The site public-read flag has no connected published-only delivery path. Preserve default denial. If public delivery is enabled, restrict it to explicitly approved published resources. Keep drafts, previews, files and unknown private sites protected. Apply equivalent scope and item checks across both route forms. |
+| P1-A4 · PF-07, PF-08, API-02, API-04, TC-03 | [Swagger](../src/Intranet.Web/Program.cs#L266) exposes three documents with a production role gate. [Default content reads](../src/Intranet.Web/Cms/ContentEndpoints.cs#L32), [filtered reads](../src/Intranet.Web/Program.cs#L1150), site CORS and correlation IDs exist. | Filter documentation by environment and caller. Align [query handling](../src/Intranet.Data/DapperListQueryBuilder.cs) with ordinary reads. Avoid materializing whole collections before paging. Add consistent projections, preview, locale fallback, concurrency, idempotency and per-resource bulk results. |
+| P1-A5 · AD-06, API-06, SP-03, SP-05 | [API auditing](../src/Intranet.Web/Middleware/ApiAuditMiddleware.cs) and administrator error records exist. Some requests return before audit runs. Its `finally` block can run before the outer [error handler](../src/Intranet.Web/Middleware/GlobalExceptionMiddleware.cs#L95) sets the final status. Some responses use raw exception messages. | Record early denials and final outcomes with actor, scope, target and correlation ID. Surface audit write failures safely. Add administrator audit search and export with redaction. Return only safe public details and retain diagnostics in protected records. |
+| P1-A6 · RT-01, RT-02 | The [database search adapter](../src/Intranet.Data/DatabaseSearchIndexAdapter.cs#L36) scans documents, filters in memory and caps candidates at 100. The [API](../src/Intranet.Web/Program.cs#L350) checks each candidate's permission. An empty indexed principal set passes candidate selection, but the API still applies its permission check. | Apply current visibility and authorization before result limits so inaccessible matches cannot hide valid ones. Reconcile changes to permissions, publication, archive and deletion. Add reliable event processing, manual and scheduled rebuilds, progress, error and retry reporting. |
+| P1-A7 · PF-05, PF-06 | [Label APIs](../src/Intranet.Web/Program.cs#L289), [Vue localization](../src/Intranet.Web/wwwroot/app/i18n.js) and translated page content exist. | Move remaining hard-coded strings into the translation model. Apply the same fallback chain to headless content and the UI. Responsive behavior, keyboard navigation and language switching across the portal and administration screens remain unverified. |
+| P2-A8 · API-05 | The [rate limiter](../src/Intranet.Web/Program.cs#L72) uses 1,200 requests per minute by user or address and supplies retry guidance. | Support administrator-defined limits by user, group, application, address range and service account, with explicit precedence and consistent retry responses. |
+
+## AI, skills, connectors and automation
+
+| ID and requirements | What is present | Gap and closure criteria |
+| --- | --- | --- |
+| P1-I1 · ST-07, AI-02, AI-03, AD-05 | [Skill endpoints](../src/Intranet.Web/Cms/SkillEndpoints.cs) and [governance](../src/Intranet.Security/SkillGovernanceService.cs) support approval and keep prior published text available while a revision is pending. [Sites](../src/Intranet.Data/SiteCollectionStore.cs) and [subsites](../src/Intranet.Data/SubsiteStore.cs#L53) both seed Markdown. | Site defaults are published while subsite defaults begin as drafts. Define a common approval rule for trusted defaults. Make version checks and writes atomic in the [store](../src/Intranet.Data/SkillDocumentStore.cs) so concurrent editing and approval cannot overwrite a newer revision. |
+| P1-I2 · PF-02, AI-01–AI-08 | Administrators can enable chat. The [context builder](../src/Intranet.Web/Cms/AssistantContext.cs), [assistant](../src/Intranet.Web/Cms/AssistantEndpoints.cs), [confirmation UI](../src/Intranet.Web/wwwroot/app/assistant.js) and [library apps](../src/Intranet.Web/Cms/LibraryApps.cs#L128) connect scoped skills and site data to a browser app with `index.html`, `info.md` and `reference.md`. The sandbox bridge supports writes and approved integrations. | Provisioning covers new lists and libraries and selected optional list columns. Complete governed view changes, application settings, search and realtime actions. Keep app documentation synchronized after edits and dependency changes. Enforce server-side permissions on every confirmed action and retain iframe isolation. |
+| P1-I3 · AD-02–AD-04, CN-01 | [AI usage](../src/Intranet.Data/AiUsageStore.cs#L25) reserves against a user policy. Successful [chat](../src/Intranet.Web/Cms/AssistantEndpoints.cs#L115) and [scheduled AI calls](../src/Intranet.Worker/JobActions.cs#L143) report estimated tokens and zero cost. | Monetary ceilings cannot track actual spend from those calls. Record model-specific usage and cost, apply group and user limits together and provide daily and historical breakdowns by user, site, group and provider. Confirm each [gateway](../src/Intranet.Infrastructure/Ai/AiModelGateway.cs) authentication mode with its configured provider. |
+| P1-I4 · CN-02–CN-04, TC-06, TC-08 | [Connector endpoints](../src/Intranet.Web/Cms/ConnectorEndpoints.cs) and the [connector service](../src/Intranet.Infrastructure/Connectors/ConnectorService.cs) support enablement, scoped access, secret references and payload and response mapping. [Webhook delivery](../src/Intranet.Infrastructure/Connectors/ContentWebhookDispatcher.cs) includes signatures, idempotency and retries. | Complete pagination, OData and GraphQL query handling, inbound or synchronization workflows, retry safety and delivery status. Eight event types are accepted at registration. The reviewed list and file producers emit `content.published`. Wire draft, unpublish, archive, delete, media and schema events to durable delivery. |
+| P1-I5 · RT-03–RT-05, TC-05 | The [SignalR hub](../src/Intranet.Web/Hubs/IntranetHub.cs) authorizes joins. [Job controls](../src/Intranet.Web/Jobs/JobEndpoints.cs) and the [scheduler](../src/Intranet.Worker/JobScheduler.cs) support site, app and administrator scenarios with cron, interval and one-time execution. | Connect domain events to authorized hub broadcasts and Vue subscribers. Provide multi-instance delivery where deployed. Add the retention, indexing and backup jobs, with progress, failure handling and safe retry. Verify the dedicated worker cannot duplicate executions. |
+| P1-I6 · SMTP-01–SMTP-05 | [SMTP settings](../src/Intranet.Web/Setup/IntegrationEndpoints.cs#L66), [durable queue](../src/Intranet.Data/MailQueueStore.cs), [rendering](../src/Intranet.Infrastructure/Mail/MailTemplateRenderer.cs) and [dispatch](../src/Intranet.Infrastructure/Mail/SmtpMailDispatcher.cs) provide outbound mail, timeout, retry and dead-letter handling. | Complete notification triggers, approved branding, translations, bounce processing, per-sender and per-scope limits, and end-to-end delivery auditing. |
+| P1-I7 · Missing · SMTP-06–SMTP-16, TC-04 | No complete inbound email pipeline was found. | Add approved IMAP or gateway ingestion, MIME parsing, sender and route policy, deduplication, attachment scanning and quarantine, field and library mapping, reply threading, delivery records and administrator recovery. |
+| P2-I8 · RT-06, TC-01 | [Intranet.Sandbox](../src/Intranet.Sandbox/Program.cs) waits indefinitely. [Intranet.Api](../src/Intranet.Api/Class1.cs) is a placeholder. The web host currently serves REST. | Keep optional custom .NET execution disabled until isolation, resource limits and auditing exist. Reconcile the solution layout with the technical design so deployment instructions identify the real API host. |
+
+## Evidence needed before sign-off
+
+The following checks are outstanding. Existing [unit sources](../tests/Intranet.Tests.Unit) cover selected areas such as login, LDAP, Explorer access, columns, upload policy and jobs. The [integration](../tests/Intranet.Tests.Integration/UnitTest1.cs) and [end-to-end](../tests/Intranet.Tests.E2E/UnitTest1.cs) entry files are placeholders. This review makes no pass or fail claim about runtime behavior.
+
+| Order | Evidence to collect |
+| --- | --- |
+| 1 · Access and holds | Compare reader, author, approver and denied-user results for UI, REST, WebDAV and search. Include unique child permissions, published and draft versions, held items, folder operations, lock conflicts and anonymous requests. |
+| 2 · Activity 04 | Demonstrate initial and post-setup host validation, canonical redirects, skill draft isolation, quota boundaries and concurrent writes. Demonstrate Windows Explorer discovery, nested folder navigation, upload, edit, rename and delete over trusted HTTPS. |
+| 3 · Templates and recovery | For each scope, round-trip both content choices with nested references, restricted children and shared approval. Inspect exported data and interrupt provisioning mid-copy. Separately restore a full installation to another host and reconcile the inventory in P1-G3. |
+| 4 · Provider and integration coverage | Repeat setup, schema changes, publishing, migration and recovery on SQLite, SQL Server, PostgreSQL and MySQL. Record provider sign-in, secret rotation, connector mapping from UI, app and job, AI cost accounting, mail delivery and worker failover results. |

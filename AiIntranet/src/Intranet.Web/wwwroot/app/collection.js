@@ -1,8 +1,10 @@
+import { DocumentUpload } from "./document-upload.js";
 import { h, ref, onMounted } from "vue";
 import { api, uploadFile } from "./api.js";
 import { button, check, control, form, link, note, alert, row, grid, table, save } from "./ui.js";
 import { columns, schema as columnSchema, display, editValues, editor, label, optionsFor, serialize } from "./columns.js";
 import { Access } from "./access.js";
+import { SaveTemplate } from "./template-catalog.js";
 
 const Explorer = {
   props: ["tree","item","canWrite","close"],
@@ -108,7 +110,7 @@ export const Collection = {
         progress.value = 0;
         options.value = await optionsFor(schema.value.fields,props.tree);
         values.value = editValues(schema.value.fields,item?.fields);
-        panel.value = "editor";
+        panel.value = files && !item ? "upload" : "editor";
       });
     }
     function submit() {
@@ -135,7 +137,7 @@ export const Collection = {
     function permissions(item) { current.value = item; panel.value = "access"; }
     function editForm() {
       return form(submit,[
-        h("h2",files ? current.value ? "Upload a new version" : "Upload document" : current.value ? "Edit item" : "New item"),
+        h("h2",files ? "Upload a new version" : current.value ? "Edit item" : "New item"),
         files && control("Document",h("input",{type:"file",required:true,onChange:e => file.value = e.target.files[0]})),
         grid(...schema.value.fields.map(f => editor(f,values.value,options.value))),
         files && busy.value && h("progress",{value:progress.value,max:100}),
@@ -237,7 +239,15 @@ export const Collection = {
     }
     return () => {
       if (!schema.value) return alert(error.value) || note("Loading collection…");
+      if (panel.value === "upload") return h(DocumentUpload, {
+        url:base + "/uploads", folder:"/" + folder.value, fields:schema.value.fields, options:options.value,
+        close:changed => {
+          if (changed) { preview.value = can("ViewDraftPreview"); page.value = 0; query.value = ""; }
+          close(changed);
+        }
+      });
       if (panel.value === "editor") return editForm();
+      if (panel.value === "template") return h(SaveTemplate,{url:base,name:schema.value.name,kind:files ? "Library" : "List",close:() => close()});
       if (panel.value === "folder") return folderForm();
       if (panel.value === "settings") return form(() => run(async () => {
         const body = {name:settings.value.name,description:settings.value.description};
@@ -265,10 +275,11 @@ export const Collection = {
       if (panel.value === "explorer") return h(Explorer,{tree:props.tree,item:props.item,canWrite:can("Create") || can("Edit"),close:() => close()});
       return h("section",[
         h("div",{class:"hero"},[h("div",[h("small",{class:"eyebrow"},files ? "Document library" : "List"),h("h1",schema.value.name)]),
-          row(props.itemId ? link(props.item.path,"All items","button") : can("Create") && button(files ? "Upload document" : "+ New item",() => edit(),"primary",busy.value),
+          row(props.itemId ? link(props.item.path,"All items","button") : can("Create") && button(files ? "Upload documents" : "+ New item",() => edit(),"primary",busy.value),
             files && !props.itemId && can("Create") && button("+ New folder",() => { newFolder.value = ""; error.value = ""; panel.value = "folder"; }),
             files && button("Open in File Explorer",() => panel.value = "explorer"),
             can("ManageList") && button("Settings",openSettings,"",busy.value),
+            can("ManageList") && !props.itemId && button("Save as template",() => panel.value = "template","",busy.value),
             can("ManagePermissions") && button("Permissions",() => permissions()))]),
         h("details",{class:"schema"},[h("summary","Column settings · " + schema.value.fields.length),
           table(["Column","API key","Type","Required","Default"],schema.value.fields.map(f => [label(f),f.internalName,f.type,f.isRequired ? "Yes" : "No",f.defaultValue || "—"]))]),

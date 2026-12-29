@@ -3,6 +3,7 @@ import { useRoute, useRouter } from "vue-router";
 import { state } from "./state.js";
 import { Assistant } from "./assistant.js";
 import { Skills } from "./skills.js";
+import { SaveTemplate, availableTemplates, templateKinds, templatePicker } from "./template-catalog.js";
 import { api, navigation, uploadFile } from "./api.js";
 import { button, link, row, grid, field, check, select, note, alert, form, save, split } from "./ui.js";
 import { columns, schema } from "./columns.js";
@@ -36,6 +37,7 @@ export const Workspace = {
     const kind = parts[end], home = !parts.length;
     const root = "/api/v1/" + parts.slice(0,end).join("/");
     const tree = ref(), record = ref(), databases = ref([]), types = ref(), providers = ref([]);
+    const templates = ref([]);
     const busy = ref(false), message = ref(""), error = ref(""), panel = ref(""), model = ref({});
     const frame = ref(), preview = ref(false), ready = ref(false);
     let teardown;
@@ -139,21 +141,35 @@ export const Workspace = {
         });
       }
     }
-    onMounted(() => run(load));
+    onMounted(async () => {
+      await run(load);
+      const type = route.query.create;
+      if (!ready.value || kind || typeof route.query.templateId !== "string" ||
+          !["sites","subsites","lists","libraries"].includes(type)) return;
+      if (home ? type === "sites" && state.navigation.canCreateSite :
+          type !== "sites" && can(type === "subsites" ? "ManageSite" : "ManageList"))
+        open(type,false,route.query.templateId);
+    });
     onBeforeUnmount(() => teardown?.());
     function close(reload) {
       panel.value = "";
       error.value = "";
       if (reload) run(load);
     }
-    function open(type, editing = false) {
+    function open(type, editing = false, selectedId = null) {
       run(async () => {
+        if (templateKinds[type]) templates.value = await availableTemplates(type);
         if (type === "sites") databases.value = await api("/api/v1/admin/content-databases");
         if (["lists","libraries"].includes(type)) types.value = await api(root + "/columns");
         model.value = editing ? { editing, title:record.value.title, body:record.value.source ?? record.value.body,
           translations:JSON.stringify(record.value.localizedBodies ?? {},null,2) } : {
           title:"",slug:"",inheritPermissions:true,fields:[],contentDatabaseId:(databases.value.find(d => d.isDefault) || databases.value[0])?.id
         };
+        if (selectedId) {
+          const selected = templates.value.find(t => t.id === selectedId);
+          if (!selected) throw new Error("Template unavailable for this destination.");
+          Object.assign(model.value,{templateId:selected.id,includeContent:!!selected.includeContent,title:selected.name});
+        }
         panel.value = type;
       });
     }
@@ -173,6 +189,10 @@ export const Workspace = {
         }
         if (type === "subsites") body.inheritPermissions = m.inheritPermissions;
         if (["lists","libraries"].includes(type)) body = { name:m.title,slug,description:m.description,fields:schema(m.fields) };
+        if (m.templateId) {
+          delete body.fields;
+          Object.assign(body,{templateId:m.templateId,includeContent:!!m.includeContent});
+        }
         if (type === "pages") body = { ...body,body:m.body ?? "",localizedBodies:JSON.parse(m.translations || "{}") };
         if (type === "apps") body = { name:m.title,html:m.html,libraryId:m.libraryId };
         if (m.editing) {
@@ -191,6 +211,7 @@ export const Workspace = {
       const type = panel.value, m = model.value;
       return form(submit,[
         h("h2",m.editing ? "Edit page" : "New " + names[type].toLowerCase()),
+        templateKinds[type] && templatePicker(m,templates.value,type),
         grid(field(m,"title","Name",{required:true,maxlength:256,autofocus:true}),
           type !== "apps" && !m.editing && field(m,"slug","URL key",{pattern:"[a-z0-9]+(?:-[a-z0-9]+)*",maxlength:63,placeholder:slugify(m.title) || "my-project"})),
         type !== "apps" && !m.editing && h("code",{class:"copy"},(tree.value?.path || "") + "/" + type + "/" + (m.slug || slugify(m.title))),
@@ -198,7 +219,7 @@ export const Workspace = {
           field(m,"description","Description"),field(m,"origins","Allowed client origins",{placeholder:"https://app.example.org"})),
         type === "subsites" && check(m,"inheritPermissions","Inherit parent permissions"),
         ["lists","libraries"].includes(type) && field(m,"description","Description for users and the site assistant",{rows:3,maxlength:4000}),
-        ["lists","libraries"].includes(type) && columns(m.fields,types.value,tree.value),
+        ["lists","libraries"].includes(type) && !m.templateId && columns(m.fields,types.value,tree.value),
         type === "apps" && (tree.value.libraries.some(l => l.canCreateApp)
           ? select(m,"libraryId","Application library",tree.value.libraries.filter(l => l.canCreateApp).map(l => [l.id,l.title]))
           : note("Create a library with draft access first, or open the site assistant to create one.")),
@@ -223,6 +244,7 @@ export const Workspace = {
             h("h1",home ? "My sites" : t.title),t?.description && h("p",t.description)]),
           row(t?.chatEnabled && providers.value.length > 0 && button("Site assistant",showAssistant,"primary"),
             !home && can("ManageSite") && button("Skills",() => panel.value = "skills"),
+            !home && can("ManageSite") && button("Save as template",() => panel.value = "template"),
             !home && button("Scheduled jobs",() => panel.value = "jobs"),
             !home && button("Connectors",() => panel.value = "connectors"),
             !home && can("ManageSite") && button("Configure connectors",() => panel.value = "connectorAdmin"),
@@ -278,6 +300,7 @@ export const Workspace = {
         }),[h("h2","Site settings"),field(model.value,"title","Name",{required:true,maxlength:256}),
           field(model.value,"description","Description",{rows:3,maxlength:4000}),alert(error.value),
           row(save("Save",busy.value),button("Cancel",() => close()))]) :
+        panel.value === "template" ? h(SaveTemplate,{url:tree.value.apiUrl,name:tree.value.title,kind:"Site",close:() => close()}) :
         panel.value === "skills" ? h(Skills,{tree:tree.value,close:() => close()}) :
         panel.value === "assistant" ? h(Assistant,{tree:tree.value,providers:providers.value,app:kind === "apps" ? entry() : null,
           close:() => close(true),saved:() => close(true)}) : panel.value ? creator() : !kind ? overview() :

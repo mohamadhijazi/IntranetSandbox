@@ -50,14 +50,14 @@ public static class TemplateEndpoints
             var saved = (await records.ListAsync(ct)).Where(r => admin || r.OwnerId == actor || CanUse(r, user))
                 .Select(r => new
                 {
-                    r.Id, r.Name, r.Description, r.Kind, r.Summary, r.IncludeContent, r.CreatedUtc, r.Shared,
+                    r.Id, r.Name, r.Description, r.Kind, r.Summary, r.Preview, r.IncludeContent, r.CreatedUtc, r.Shared,
                     mine = r.OwnerId == actor, approved = r.ApprovedBy != null || r.OwnerId == null,
                     canApprove = admin && r.ApprovedBy == null && r.OwnerId != null,
                     canDownload = CanDownload(r, user), canUse = CanUse(r, user)
                 });
             var starters = StarterTemplates.All.Values.Select(t => new
             {
-                t.Id, t.Name, t.Description, t.Package.Kind, summary = t.Package.Summary(), starter = true,
+                t.Id, t.Name, t.Description, t.Package.Kind, summary = t.Package.Summary(), preview = t.Package.Preview(), starter = true,
                 approved = true, canDownload = true, canUse = true
             });
             return Results.Ok(saved.Cast<object>().Concat(starters));
@@ -104,7 +104,7 @@ public static class TemplateEndpoints
         {
             Id = Guid.NewGuid(), SourceSiteId = scope.Site.Id, OwnerId = scope.Actor, Name = name,
             Kind = package.Kind, Description = request.Description?.Trim(), Shared = request.Shared,
-            IncludeContent = request.IncludeContent, Summary = package.Summary(),
+            IncludeContent = request.IncludeContent, Summary = package.Summary(), Preview = package.Preview(),
             ApprovedBy = approved ? scope.Actor : null, CreatedUtc = DateTimeOffset.UtcNow, Length = 0, Sha256 = ""
         };
         await packages.SaveAsync(record, package, ct);

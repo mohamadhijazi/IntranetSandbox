@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="UiLabels.json" LogicalName="Intranet.UiLabels.json" />
     <PackageReference Include="Dapper" Version="2.1.100" />
   </ItemGroup>
 

@@ -55,6 +55,13 @@ h3 { font-size: 1.04rem; }
 .control:has(:required) span::after { content: " *"; color: #a43b32; }
 .editor,.column,.columns { display: grid; min-width: 0; gap: 1rem; }
 .editor p,.editor .toolbar { margin: 0; }
+.template-picker { display:grid; gap:.8rem; padding:1rem; border:1px solid var(--border); border-radius:.7rem; }
+.template-grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill,minmax(min(18rem,100%),1fr)); }
+.template-card { display:flex; flex-direction:column; gap:.8rem; color:inherit; text-decoration:none; overflow-wrap:anywhere; }
+.template-card p, .template-card .toolbar { margin:0; }
+.template-card strong { margin-block-start:auto; color:var(--accent); }
+.template-preview section { padding-block:.5rem; overflow-wrap:anywhere; }
+.template-card:hover, .template-card:focus-visible { border-color:var(--accent); box-shadow:0 3px 12px #163b5615; }
 .toolbar:has(.control) { align-items: end; }
 .toolbar .control { min-width: min(12rem,100%); }
 .column,.grant { border-radius: .65rem; border: 1px solid var(--border); padding: 1rem; margin: 0; background: #f8fafc; }

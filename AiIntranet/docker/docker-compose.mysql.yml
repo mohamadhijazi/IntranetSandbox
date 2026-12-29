@@ -1,0 +1,57 @@
+name: ai-intranet-mysql
+
+services:
+  init:
+    extends: { file: trial/common.yml, service: init }
+    volumes:
+      - db_keys:/keys/db
+  web:
+    extends: { file: trial/common.yml, service: web }
+    environment:
+      Database__Provider: MySql
+      Authentication__CookieSuffix: mysql
+    ports:
+      - "127.0.0.1:${MYSQL_HTTPS_PORT:-7443}:8443"
+    networks: [default, backend]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      MYSQL_DATABASE: intranet
+      MYSQL_USER: intranet
+      MYSQL_PASSWORD_FILE: /run/database/app-password
+      MYSQL_ROOT_PASSWORD_FILE: /run/database/admin-password
+    command:
+      - mysqld
+      - --require-secure-transport=ON
+      - --ssl-ca=/run/database/ca.crt
+      - --ssl-cert=/run/database/server.crt
+      - --ssl-key=/run/database/server.key
+    volumes:
+      - db_keys:/run/database:ro
+      - db_data:/var/lib/mysql
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/database/app-password) mysql -h 127.0.0.1 -u intranet --ssl-mode=REQUIRED -D intranet -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+
+volumes:
+  app_data:
+  web_keys:
+  db_keys:
+  db_data:
+
+networks:
+  backend:
+    internal: true
