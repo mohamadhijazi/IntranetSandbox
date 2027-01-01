@@ -30,6 +30,8 @@ services:
       Aam__BootstrapHosts__0: localhost
       AllowedHosts: localhost
       Worker__Mode: InProcess
+      # Local trials trust library HTML and scripts to call the API as the signed-in viewer.
+      LibraryHtml__TrustedSameOrigin: "true"
       # These localhost stacks have no ClamAV service.
       MalwareScan__Enabled: "false"
       Database__DataDirectory: /var/lib/intranet

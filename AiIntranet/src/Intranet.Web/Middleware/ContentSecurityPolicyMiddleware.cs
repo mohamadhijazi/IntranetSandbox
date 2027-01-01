@@ -10,7 +10,7 @@ public sealed class ContentSecurityPolicyMiddleware(RequestDelegate next)
         {
             context.Response.OnStarting(() =>
             {
-                // Library HTML and app frames set their own sandbox policies before the response starts.
+                // Library HTML and app frames set their own policies before the response starts.
                 if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
                     context.Response.Headers.TryAdd("Content-Security-Policy", Policy);
                 return Task.CompletedTask;

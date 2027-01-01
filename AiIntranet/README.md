@@ -155,9 +155,33 @@ Remove the environment variable in a later PowerShell session if needed:
 Remove-Item Env:ASPNETCORE_URLS
 ```
 
+## Document library HTML
+
+Open a standalone `.html` or `.htm` file by clicking its name in any document library. The browser uses the file's folder as the base for relative links. For example, upload these three files together as `index.html`, `styles.css` and `app.js`. Put this markup in `index.html`.
+
+```html
+<link rel="stylesheet" href="./styles.css">
+<p id="user"></p>
+<script src="./app.js" defer></script>
+```
+
+In `styles.css`, try `#user { color: teal; }`. In `app.js`, fetch the signed-in user's name.
+
+```js
+fetch("/api/v1/auth/me")
+  .then(response => response.json())
+  .then(user => { document.querySelector("#user").textContent = user.name; });
+```
+
+Inline scripts, inline styles and JavaScript modules also work. Use the same scheme, host and port for assets and API requests. Writes still require the [CSRF token](VIBE_CODER_REST_GUIDE.md) and the viewer's normal permissions.
+
+Publish all referenced files for readers. A relative link prefers the published asset. Add `?preview=true` to a script or stylesheet URL to test its latest draft when a published version exists. If your installation has a custom upload policy, check that it allows the extensions you use (`.html`, `.htm`, `.js`, `.mjs`, `.css`).
+
+**Security** — Development and the local SQLite, MySQL and PostgreSQL trials enable `LibraryHtml__TrustedSameOrigin=true`. This applies to every document library, including previews, subsites and nested folders. Anyone who can upload or edit HTML or its scripts can act as a reader who opens that page. Use only trusted contributors. Other deployments default to isolated HTML. Set this environment variable on the web service and restart it to enable (`true`) or disable (`false`) same-origin access. Generated custom apps still use the separate `IntranetApp` sandbox. The **Download** action saves files to disk.
+
 ## Run with Docker
 
-For prebuilt images, download the [v1.0.0.0 container release](https://github.com/mohamadhijazi/IntranetSandbox/releases/tag/v1.0.0.0) and follow the [container guide](docker/RELEASE.md).
+For prebuilt images, download the [v1.0.0.1 container release](https://github.com/mohamadhijazi/IntranetSandbox/releases/tag/v1.0.0.1) and follow the [container guide](docker/RELEASE.md). For an existing stack, follow the [Windows](docker/RELEASE.md#windows) or [Linux](docker/RELEASE.md#linux) certificate steps from the directory containing the Compose files.
 
 ### Try MySQL, PostgreSQL and SQLite side by side
 

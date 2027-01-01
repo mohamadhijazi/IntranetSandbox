@@ -28,8 +28,16 @@ public sealed class SiteScope
 }
 
 // Resolve each URL segment against its parent. The public path never represents a disk directory.
-public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
+public sealed class SiteSlugResolverMiddleware(RequestDelegate next, IConfiguration configuration)
 {
+    private const string HtmlSources = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+        "base-uri 'none'; form-action 'none'; ";
+    // An opaque sandbox origin cannot send the viewer's cookies with same-origin fetch or module imports.
+    // Only enable this for installations where library authors are trusted with the viewer's session.
+    private readonly string libraryHtmlPolicy = configuration.GetValue<bool>("LibraryHtml:TrustedSameOrigin")
+        ? HtmlSources + "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+        : "sandbox allow-scripts; " + HtmlSources + "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-ancestors 'self'";
+
     public async Task InvokeAsync(HttpContext context, SiteScope scope, ISiteCollectionStore sites, ISubsiteStore subsites,
         IListDefinitionStore lists, ILibraryStore libraries, PortalStore store, IPermissionEvaluator permissions,
         ISecurityGroupStore groups, ICustomAppStore apps)
@@ -147,7 +155,7 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
         }
     }
 
-    private static async Task ServeLibraryFileAsync(HttpContext context, SiteScope scope, PortalStore store,
+    private async Task ServeLibraryFileAsync(HttpContext context, SiteScope scope, PortalStore store,
         IStorageProvider blobs, IPermissionEvaluator permissions, ICustomAppStore apps, string rawRelativePath, CancellationToken ct)
     {
         var method = context.Request.Method;
@@ -163,6 +171,13 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
             return;
         }
 
+        // Older uploads stored CSS and JavaScript as application/octet-stream.
+        var assetType = Path.GetExtension(relativePath).ToLowerInvariant() switch
+        {
+            ".css" => "text/css",
+            ".js" or ".mjs" => "text/javascript",
+            _ => null
+        };
         var preview = string.Equals(context.Request.Query["preview"], "true", StringComparison.OrdinalIgnoreCase);
         var library = scope.Library!;
         bool MatchesPath(LibraryFileVersion v) =>
@@ -170,8 +185,7 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
         var match = (await store.FilesAsync(library, preview, ct)).FirstOrDefault(MatchesPath);
         // Relative script and stylesheet URLs do not inherit the HTML page's query string.
         // Prefer published assets and keep explicit preview=false strictly published.
-        if (match is null && !context.Request.Query.ContainsKey("preview") &&
-            Path.GetExtension(relativePath).ToLowerInvariant() is ".js" or ".css")
+        if (match is null && !context.Request.Query.ContainsKey("preview") && assetType is not null)
         {
             preview = true;
             match = (await store.FilesAsync(library, preview, ct)).FirstOrDefault(MatchesPath);
@@ -203,13 +217,6 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
         var isHtml = string.Equals(match.NormalizedMimeType, "text/html", StringComparison.OrdinalIgnoreCase) ||
             match.FileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
             match.FileName.EndsWith(".htm", StringComparison.OrdinalIgnoreCase);
-        // Older uploads stored CSS and JavaScript as application/octet-stream.
-        var assetType = Path.GetExtension(match.FileName).ToLowerInvariant() switch
-        {
-            ".css" => "text/css",
-            ".js" => "text/javascript",
-            _ => null
-        };
         var inlineSafe = isHtml || assetType is not null || match.NormalizedMimeType is "application/pdf" or "image/png" or "image/jpeg" or "image/gif" or "image/webp"
             or "video/mp4" or "video/webm" or "text/plain";
         var safeFileName = Uri.EscapeDataString(match.FileName);
@@ -220,7 +227,7 @@ public sealed class SiteSlugResolverMiddleware(RequestDelegate next)
         context.Response.Headers.AcceptRanges = "bytes";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.Headers["Content-Security-Policy"] = isHtml
-            ? "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+            ? libraryHtmlPolicy
             : "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
         context.Response.Headers["Content-Disposition"] = $"{(inlineSafe ? "inline" : "attachment")}; filename*=UTF-8''{safeFileName}";
 

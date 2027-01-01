@@ -7,7 +7,7 @@ public sealed class LibraryUploadOptions
     [
         ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp",
         ".docx", ".xlsx", ".pptx", ".zip",
-        ".mp4", ".webm",".html",".css",".js",
+        ".mp4", ".webm", ".html", ".htm", ".css", ".js", ".mjs",
         ".txt", ".csv", ".md", ".vtt", ".srt"
     ];
     public string[] BlockedExtensions { get; set; } = [".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".scr", ".msi"];

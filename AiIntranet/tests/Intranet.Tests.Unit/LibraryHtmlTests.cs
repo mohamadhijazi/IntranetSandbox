@@ -17,13 +17,16 @@ namespace Intranet.Tests.Unit;
 
 public sealed class LibraryHtmlTests
 {
-    [Fact]
-    public async Task Preview_and_published_html_keep_their_sandbox_and_the_portal_keeps_its_strict_policy()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_trusted_library_html_can_use_same_origin_fetch_in_preview_and_published_views(bool trusted)
     {
         await using var database = new SqliteConnection($"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False");
         await database.OpenAsync();
         await using var server = new WebApplicationFactory<ContentSecurityPolicyMiddleware>().WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("LibraryHtml:TrustedSameOrigin", trusted.ToString());
             builder.UseSetting("Database:Provider", "Sqlite");
             builder.UseSetting("Database:CoreConnectionString", database.ConnectionString);
             builder.UseSetting("MalwareScan:Enabled", "false");
@@ -52,7 +55,10 @@ public sealed class LibraryHtmlTests
 
         const string site = "/api/v1/sites/example";
         (await client.PostAsJsonAsync(site + "/libraries", new { name = "Documents", slug = "docs" })).EnsureSuccessStatusCode();
-        const string html = "<style>p{color:red}</style><p>Ready</p><script>document.title='Ready'</script>";
+        const string html = """
+            <link rel="stylesheet" href="demo.css"><script src="demo.js"></script>
+            <style>p{color:red}</style><p>Ready</p><script>fetch('/api/v1/auth/me')</script>
+            """;
         var file = Uri.EscapeDataString("Countries & Cities.html");
         const string items = site + "/libraries/docs/items";
         var library = (await services.GetRequiredService<ILibraryStore>().GetBySiteAsync(siteId, default)).Single();
@@ -64,7 +70,7 @@ public sealed class LibraryHtmlTests
             return uploaded.Item.Id;
         }
         var id = await Upload(Uri.UnescapeDataString(file), html, "text/html");
-        foreach (var (name, type) in new[] { ("demo.js", "text/javascript"), ("demo.css", "text/css") })
+        foreach (var (name, type) in new[] { ("demo.js", "text/javascript"), ("module.mjs", "text/javascript"), ("demo.css", "text/css") })
         {
             var assetId = await Upload(name, "/* asset */", "application/octet-stream");
             var url = "/sites/example/libraries/docs/" + name;
@@ -87,23 +93,31 @@ public sealed class LibraryHtmlTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
         var preview = await client.GetAsync(path + "?preview=true");
         Assert.Equal(html, await preview.EnsureSuccessStatusCode().Content.ReadAsStringAsync());
-        var sandbox = Policy(preview);
-        Assert.Contains("sandbox allow-scripts", sandbox);
-        Assert.DoesNotContain("allow-same-origin", sandbox);
-        Assert.Contains("default-src 'none'", sandbox);
-        Assert.Contains("script-src 'self' 'unsafe-inline';", sandbox);
-        Assert.Contains("style-src 'self' 'unsafe-inline';", sandbox);
-        Assert.Contains("connect-src 'none'", sandbox);
+        var policy = Policy(preview);
+        Assert.Contains("default-src 'none'", policy);
+        Assert.Contains("script-src 'self' 'unsafe-inline';", policy);
+        Assert.Contains("style-src 'self' 'unsafe-inline';", policy);
+        if (trusted)
+        {
+            Assert.DoesNotContain("sandbox", policy);
+            Assert.Contains("connect-src 'self';", policy);
+            Assert.Contains("frame-ancestors 'none'", policy);
+        }
+        else
+        {
+            Assert.Contains("sandbox allow-scripts;", policy);
+            Assert.Contains("connect-src 'none';", policy);
+        }
         using var cached = new HttpRequestMessage(HttpMethod.Get, path + "?preview=true");
         cached.Headers.IfNoneMatch.Add(preview.Headers.ETag!);
         var unchanged = await client.SendAsync(cached);
         Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
-        Assert.Equal(sandbox, Policy(unchanged));
+        Assert.Equal(policy, Policy(unchanged));
 
         (await client.PostAsync($"{items}/{id}/publish", null)).EnsureSuccessStatusCode();
-        Assert.Equal(sandbox, Policy((await client.GetAsync(path)).EnsureSuccessStatusCode()));
+        Assert.Equal(policy, Policy((await client.GetAsync(path)).EnsureSuccessStatusCode()));
 
-        var app = (await client.PostAsJsonAsync(site + "/apps", new { name = "Demo", html })).EnsureSuccessStatusCode();
+        var app = (await client.PostAsJsonAsync(site + "/apps", new { name = "Demo", html = "<p>Demo</p>" })).EnsureSuccessStatusCode();
         var appId = (await app.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         Assert.Equal(AppFrame.Policy, Policy((await client.GetAsync($"{site}/apps/{appId}/frame")).EnsureSuccessStatusCode()));
         var portal = Policy((await client.GetAsync("/about")).EnsureSuccessStatusCode());

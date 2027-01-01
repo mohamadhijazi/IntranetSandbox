@@ -17,6 +17,7 @@ AI Intranet supports two delivery modes:
      - `IntranetApp.jobs` in a [published app](#scheduled-jobs)
 
 2. **Standalone HTML/JS app**
+   - For direct `fetch`, open the HTML file from a [trusted document library](README.md#document-library-html) with `LibraryHtml__TrustedSameOrigin=true`. Use relative paths for linked scripts and stylesheets.
    - Serve the app from the same origin or call the intranet API through an approved integration.
    - Use the REST API directly.
    - Implement CSRF, authentication, and permissions correctly.
