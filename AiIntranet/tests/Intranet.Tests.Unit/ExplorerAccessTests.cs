@@ -32,6 +32,7 @@ public sealed class ExplorerAccessTests : IAsyncLifetime
         {
             builder.UseSetting("Database:Provider", "Sqlite");
             builder.UseSetting("Database:CoreConnectionString", database.ConnectionString);
+            builder.UseSetting("MalwareScan:Enabled", "false");
             builder.UseSetting("Worker:Mode", "Dedicated");
         });
         client = server.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
