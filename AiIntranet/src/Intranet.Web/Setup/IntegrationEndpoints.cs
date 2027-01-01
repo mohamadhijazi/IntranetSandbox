@@ -102,6 +102,7 @@ public static class IntegrationEndpoints
     }
 
     private static async Task<IResult> ReadAsync(IAuthProviderStore providers, PortalStore store,
+        Microsoft.Extensions.Options.IOptions<MalwareScanOptions> malwareDefaults,
         Microsoft.Extensions.Options.IOptions<Intranet.Data.Configuration.LibraryUploadOptions> uploadDefaults,
         HttpContext context, CancellationToken ct)
     {
@@ -134,7 +135,7 @@ public static class IntegrationEndpoints
             var model = await store.SettingAsync<ProviderSettings>("ai/" + id, ct) ?? new(false, url, [], null);
             ai.Add(new { id, model.Enabled, model.BaseUrl, model.AllowedModels, hasSecret = model.SecretRef is not null });
         }
-        var malware = await store.SettingAsync<MalwareScanOptions>("malware-scan", ct) ?? new MalwareScanOptions();
+        var malware = await store.SettingAsync<MalwareScanOptions>("malware-scan", ct) ?? malwareDefaults.Value;
         var uploads = await store.SettingAsync<Intranet.Data.Configuration.LibraryUploadOptions>("library-upload", ct) ?? uploadDefaults.Value;
         return Results.Ok(new
         {

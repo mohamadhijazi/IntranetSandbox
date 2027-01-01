@@ -30,6 +30,8 @@ services:
       Aam__BootstrapHosts__0: localhost
       AllowedHosts: localhost
       Worker__Mode: InProcess
+      # These localhost stacks have no ClamAV service.
+      MalwareScan__Enabled: "false"
       Database__DataDirectory: /var/lib/intranet
     volumes:
       - web_keys:/run/intranet:ro

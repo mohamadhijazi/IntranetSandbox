@@ -89,11 +89,11 @@ public sealed class LibraryHtmlTests
         Assert.Equal(html, await preview.EnsureSuccessStatusCode().Content.ReadAsStringAsync());
         var sandbox = Policy(preview);
         Assert.Contains("sandbox allow-scripts", sandbox);
-        Assert.Contains("allow-same-origin", sandbox);
+        Assert.DoesNotContain("allow-same-origin", sandbox);
         Assert.Contains("default-src 'none'", sandbox);
-        Assert.Contains("script-src 'self' 'unsafe-inline' https:", sandbox);
-        Assert.Contains("style-src 'self' 'unsafe-inline' https:", sandbox);
-        Assert.Contains("connect-src 'self'", sandbox);
+        Assert.Contains("script-src 'self' 'unsafe-inline';", sandbox);
+        Assert.Contains("style-src 'self' 'unsafe-inline';", sandbox);
+        Assert.Contains("connect-src 'none'", sandbox);
         using var cached = new HttpRequestMessage(HttpMethod.Get, path + "?preview=true");
         cached.Headers.IfNoneMatch.Add(preview.Headers.ETag!);
         var unchanged = await client.SendAsync(cached);

@@ -59,7 +59,9 @@ public sealed class GlobalExceptionMiddleware(
                 }, cancellationToken: context.RequestAborted);
                 return;
             }
-            if (exception is JsonException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException or ArgumentException or System.ComponentModel.DataAnnotations.ValidationException or System.Data.Common.DbException)
+            // Failures containing credentials or SQL belong in the redacted error store.
+            if (exception is JsonException or UnauthorizedAccessException or KeyNotFoundException or ArgumentException or System.ComponentModel.DataAnnotations.ValidationException or DbException ||
+                (exception is InvalidOperationException && Redact(exception.Message) == exception.Message))
             {
                 var status = exception switch
                 {
@@ -93,7 +95,7 @@ public sealed class GlobalExceptionMiddleware(
                         StatusCodes.Status500InternalServerError => ErrorCodes.DatabaseError,
                         _ => ErrorCodes.ValidationError
                     },
-                    Detail = exception is DbException ? "The database could not complete this request." : exception.Message, CorrelationId = context.TraceIdentifier
+                    Detail = exception is DbException ? "The database could not complete this request." : Redact(exception.Message), CorrelationId = context.TraceIdentifier
                 }, cancellationToken: context.RequestAborted);
                 return;
             }
@@ -168,7 +170,7 @@ public sealed class GlobalExceptionMiddleware(
                 Title = "An unexpected error occurred.",
                 Status = StatusCodes.Status500InternalServerError,
                 Code = ErrorCodes.InternalError,
-                Detail = exception.Message,
+                Detail = "Use the correlation ID to contact your administrator.",
                 CorrelationId = context.TraceIdentifier
             }, cancellationToken: context.RequestAborted);
         }
