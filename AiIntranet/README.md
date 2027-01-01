@@ -157,9 +157,11 @@ Remove-Item Env:ASPNETCORE_URLS
 
 ## Run with Docker
 
+For prebuilt images, download the [v1.0.0.0 container release](https://github.com/mohamadhijazi/IntranetSandbox/releases/tag/v1.0.0.0) and follow the [container guide](docker/RELEASE.md).
+
 ### Try MySQL, PostgreSQL and SQLite side by side
 
-Use Docker Desktop in Linux container mode. From the repository root on Windows, start one or all of the following independent Compose projects.
+Use Docker Desktop in Linux container mode. From the `AiIntranet` directory on Windows, start one or all of the following independent Compose projects.
 
 | Database | Setup URL | PowerShell command | Compose file |
 | --- | --- | --- | --- |
